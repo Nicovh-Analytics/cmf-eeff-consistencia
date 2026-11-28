@@ -24,6 +24,7 @@ ETAPAS = [
 ("02",  "extraccion/02_parser.py",                     "XML -> tablas en procesado/",                    True,  []),
 ("07",  "validaciones/continuidad/07_continuidad.py",  "XML: continuidad e identidades oficiales",       True,  []),
 ("03",  "validaciones/fidelidad/03_cruce_PDF.py",      "cruce XML vs PDF (texto)",                       True,  []),
+("03k", "extraccion/03k_tipo_fondo.py",                "tipo de fondo (1-8) desde la Nota 1 del PDF",    True,  []),
 ("03a", "validaciones/fidelidad/03a_coordenadas.py",   "coordenadas del PDF",                            True,  []),
 ("03o", "validaciones/fidelidad/03a_ocr.py",           "OCR de paginas imagen (requiere Tesseract)",     True,  []),
 ("03b", "validaciones/estructura/03b_estructura.py",   "subtotales del PDF (footing)",                   True,  []),
@@ -40,6 +41,7 @@ ETAPAS = [
 ("04c", "consolidacion/04c_casos_unicos.py",           "conteo unico de casos",                          True,  []),
 ("04d", "consolidacion/04d_perfil_estado.py",          "escalera de verificacion por estado y AGF",      True,  []),
 ("04e", "consolidacion/04e_origen.py",                 "error de origen y su cadena de efectos",         True,  []),
+("04f", "consolidacion/04f_impacto.py",                "impacto: dif / activo neto y umbral del tipo",   True,  []),
 ("05",  "consolidacion/05_resumen.py",                 "cifras de portada v1",                           True,  []),
 ("06",  "consolidacion/06_ficha.py",                   "fichas de verificacion (requiere muestra)",      False, ["--muestra"]),
 ]

@@ -6,11 +6,13 @@ No identifica fondos ni AGF: las AGF se agrupan por su tasa de error contra la t
 
 Lee:      encabezados.csv, cruce_resumen.csv, pdf_sin_estados.csv (03f), casos_unicos.csv (04c),
           perfil_estado.csv y perfil_agf.csv (04d); origen.csv (04e); precision.csv si existe (muestras de precision)
-Escribe:  data/procesado/resumen_v1.csv (indicador, valor, detalle)
+Escribe:  data/procesado/resumen_v1.csv (indicador, valor, detalle) y por_tipo.csv (por tipo de caso: casos,
+          fondo-anio con al menos uno y su % sobre los fondo-anio con XML y PDF)
 """
 import math
 import sys
 
+import numpy as np
 import pandas as pd
 
 from config import CMF_HOME
@@ -70,9 +72,39 @@ def main():
         out("errores de origen", len(o), f"afectan {int(o['casos'].sum())} casos; {int((o['casos'] > 1).sum())} "
             f"se propagan (a otro estado, al XML o al anio siguiente)")
     out("fondo-anio con al menos un error", len(fa_err), f"{len(fa_err) / len(con_pdf):.1%} de los que tienen XML y PDF")
+    ci = P / "casos_impacto.csv"
+    if ci.exists():
+        im = pd.read_csv(ci, dtype={"rut": str})
+        ie = im[im["tipo"].astype(str).str.startswith("error")]
+        n = ie["impacto"].value_counts()
+        vc = ie[ie["afecta_vc"].astype(str).isin(["True", "true", "1"])]
+        out("errores de impacto alto", int(n.get("alto", 0)),
+            f"medio {int(n.get('medio', 0))} | bajo {int(n.get('bajo', 0))} | sin base {int(n.get('sin_base', 0))}; "
+            f"tocan el activo neto {len(vc)} (alto {int((vc['impacto'] == 'alto').sum())}). Alto: |dif| sobre el activo "
+            f"neto >= umbral del tipo de fondo (0,10% money market, 0,25% deuda, 0,50% resto) si toca el activo "
+            f"neto; >= 0,6% si no")
+        ev = im[im["tipo"] == "difiere_envio_diario"]
+        if len(ev):
+            out("EEFF distintos del envio diario (base del valor cuota)", len(ev),
+                f"desde 0,01% del activo neto: {int(ev['impacto'].isin(['alto', 'medio']).sum())}; "
+                f"sobre el umbral del tipo: {int((ev['impacto'] == 'alto').sum())}")
     out("errores por estado", "", " | ".join(f"{e} {n}" for e, n in err["estado_raiz"].value_counts().items()))
-    out("otros hallazgos (no error)", len(cu) - len(err),
-        " | ".join(f"{t} {n}" for t, n in cu.loc[~cu.index.isin(err.index), "tipo"].value_counts().head(6).items()))
+    hall = cu.loc[~cu.index.isin(err.index)]
+    fa_hall = hall[["rut", "anio_doc"]].drop_duplicates()
+    fa_alguno = cu[["rut", "anio_doc"]].drop_duplicates()
+    out("otros hallazgos (no error)", len(hall),
+        " | ".join(f"{t} {n}" for t, n in hall["tipo"].value_counts().head(6).items()))
+    out("fondo-anio con al menos un hallazgo (no error)", len(fa_hall),
+        f"{len(fa_hall) / len(con_pdf):.1%} de los que tienen XML y PDF; con error o hallazgo: {len(fa_alguno)} "
+        f"({len(fa_alguno) / len(con_pdf):.1%})")
+    # por tipo: casos (totales) y fondo-anio con al menos uno (unicos), sobre los fondo-anio con XML y PDF
+    pt = (cu.assign(clase=np.where(cu.index.isin(err.index), "error", "hallazgo"),
+                    fa=cu["rut"] + "_" + cu["anio_doc"].astype(str))
+            .groupby(["clase", "tipo"]).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique"))
+            .reset_index().sort_values(["clase", "casos"], ascending=[True, False]))
+    pt["pct_fondo_anio"] = (pt["fondo_anio"] / len(con_pdf) * 100).round(2)
+    pt["casos_por_fondo_anio"] = (pt["casos"] / pt["fondo_anio"]).round(2)
+    pt.to_csv(P / "por_tipo.csv", index=False, encoding="utf-8-sig")
     # hallazgo del modelo CMF: una glosa oficial que dice cobro y pago a la vez, y cuantos la copian
     fm = P / "formato_modelo.csv"
     if fm.exists():
@@ -119,7 +151,9 @@ def main():
     pd.set_option("display.width", 220)
     pd.set_option("display.max_colwidth", 120)
     print(r.to_string(index=False))
-    print(f"\n-> {P / 'resumen_v1.csv'}")
+    print(f"\npor tipo (casos = totales; fondo_anio = con al menos uno; % sobre {len(con_pdf)} fondo-anio con XML y PDF):")
+    print(pt.to_string(index=False))
+    print(f"\n-> {P / 'resumen_v1.csv'}, por_tipo.csv")
     return 0
 
 
