@@ -68,3 +68,119 @@ def test_por_glosa(tmp_path):
     pd.DataFrame([dict(rut="X", anio=2018, estado="EFE", codigo="OtrosIngresosDeOperacion", tipo="glosa_contradictoria")]
                  ).to_csv(tmp_path / "formato.csv", index=False)
     assert m.por_glosa(c, tmp_path / "formato.csv")["lado"].tolist() == ["glosa_contradictoria", "XML"]
+
+
+def test_patron_agf():
+    base = dict(anio=2019, estado="ESF", columna="anterior", lado="XML")
+    c = pd.DataFrame([dict(base, rut=r, codigo=a, monto_de=b) for r, a, b in
+                      [("A", "CA", "VR"), ("B", "VR", "CA"), ("C", "CA", "VR"), ("D", "CA", "VR")]])
+    enc = pd.DataFrame([dict(rut=r, anio=2019, rut_agf=g, es_ultimo_envio=True)
+                        for r, g in [("A", "1"), ("B", "1"), ("C", "1"), ("D", "2"), ("E", "1")]])
+    p = m.patron_agf(c, enc)
+    assert p["agf_fondos_mismo_cruce"].tolist() == [3, 3, 3, 1]
+    assert p["agf_fondos_anio"].tolist() == [4, 4, 4, 1]
+
+
+def test_voto_nota():
+    c = pd.DataFrame([dict(rut="X", anio=2019, estado="ESF", columna="actual", codigo="CuentasPorCobrarAIntermediarios",
+                           monto_de="OtrasCuentasPorCobrar", pdf=289032.0, voto_identidad="", voto_xml_vecino=False,
+                           voto_pdf_vecino=False, persistente=False)])
+    notas = {("X", 2019): [("10. CUENTAS POR COBRAR Y POR PAGAR A INTERMEDIARIOS", "Por cobrar 289.032 al 31/12"),
+                           ("11. OTRAS CUENTAS POR COBRAR Y OTROS DOCUMENTOS", "No hay saldos (1.289.032 no)")]}
+    v = m.votar_notas(c, {k: [(m.norm_titulo(t), x) for t, x in vs] for k, vs in notas.items()})
+    assert v["voto_nota"].tolist() == ["XML"] and v["lado"].tolist() == ["XML"]
+    assert not m.esta_en(289032, ["11.289.032"]) and m.esta_en(289032, ["(289.032)"])
+
+
+def test_testigos_por_celda():
+    c = pd.DataFrame([dict(rut="X", anio=2019, estado="ESF", columna="actual", voto_identidad="XML",
+                           voto_xml_vecino=False, voto_pdf_vecino=False, voto_nota="", persistente=False),
+                      dict(rut="X", anio=2019, estado="ESF", columna="actual", voto_identidad="",
+                           voto_xml_vecino=False, voto_pdf_vecino=False, voto_nota="PDF", persistente=False),
+                      dict(rut="X", anio=2020, estado="ESF", columna="actual", voto_identidad="",
+                           voto_xml_vecino=False, voto_pdf_vecino=False, voto_nota="XML", persistente=False)])
+    v = m.lado_de(c)
+    assert v["lado"].tolist() == ["contradictorio", "contradictorio", "XML"]
+    assert v["testigos"].tolist() == ["XML:identidad PDF:nota", "XML:identidad PDF:nota", "XML:nota"]
+
+
+def _fila(**kw):
+    d = dict(rut="X", anio=2019, estado="ESF", columna="actual", voto_identidad="", voto_xml_vecino=False,
+             voto_pdf_vecino=False, voto_nota="", persistente=False, xml_a=0.0)
+    d.update(kw)
+    return d
+
+
+def test_pdf_vecino_cero_frente_a_la_nota():
+    # el PDF vecino tiene la cuenta a vacia (como el XML de t) y la nota de t trae la cifra en a: XML
+    c = pd.DataFrame([_fila(voto_pdf_vecino=True, voto_nota="XML"),
+                      _fila(anio=2020, voto_pdf_vecino=True, voto_xml_vecino=True),      # sin nota: contradictorio
+                      _fila(anio=2021, voto_pdf_vecino=True, voto_nota="XML", xml_a=5000.0)])  # vecino con cifra
+    v = m.lado_de(c)
+    assert v["lado"].tolist() == ["XML", "contradictorio", "contradictorio"]
+    assert v["testigos"].iloc[0] == "XML:nota PDF:pdf_vecino_cero"
+
+
+def test_nota_con_las_dos_cifras_no_vota():
+    c = pd.DataFrame([_fila(codigo="OtrosDocumentosYCuentasPorPagar", monto_de="RemuneracionesSociedadAdministradora",
+                            pdf=39305.0, xml_a=60468.0, tipo="intercambio")])
+    notas = {("X", 2019): [(m.norm_titulo("12. OTROS DOCUMENTOS Y CUENTAS POR PAGAR"), "Remuneracion 60.468 otros 39.305"),
+                           (m.norm_titulo("15. PARTES RELACIONADAS"), "Remuneracion devengada del anio")]}
+    assert m.votar_notas(c, notas)["voto_nota"].tolist() == [""]
+
+
+def test_lado_medicion(tmp_path):
+    ruta = tmp_path / "medicion.csv"
+    pd.DataFrame([dict(rut="X", anio=2019, columna="actual", documento="PDF")]).to_csv(ruta, index=False)
+    c = pd.DataFrame([dict(rut="X", anio=2019, estado="ESF", columna="actual", lado="XML",
+                           codigo="ActivosFinancierosACostoAmortizado",
+                           monto_de="ActivosFinancierosAValorRazonableConEfectoEnResultados"),
+                      dict(rut="X", anio=2019, estado="ESF", columna="anterior", lado="XML",
+                           codigo="ActivosFinancierosACostoAmortizado",
+                           monto_de="ActivosFinancierosAValorRazonableConEfectoEnResultados")])
+    assert m.por_medicion(c, ruta)["lado"].tolist() == ["medicion", "XML"]
+
+
+def test_referencia_de_nota():
+    assert m.numeros_ref("6-8") == [6, 7, 8] and m.numeros_ref("8- 13") == [8, 13] and m.numeros_ref("10") == [10]
+    # fila: glosa | nota "6-8" | 100.773.794 | 105.380.935 (palabras: texto, x0, x1, y)
+    pag = {"ancho": 600, "palabras": [("Activos", 40, 80, 100), ("financieros", 82, 140, 100), ("6-8", 330, 345, 100),
+                                      ("100.773.794", 420, 480, 100), ("105.380.935", 500, 560, 100),
+                                      ("11", 330, 340, 120), ("30.699", 440, 480, 120)]}
+    assert m.ref_de_linea(pag, 100773794.0) == [6, 7, 8]
+    assert m.ref_de_linea(pag, 30699.0) == [11]
+    c = pd.DataFrame([dict(rut="X", anio=2023, estado="ESF", columna="actual", codigo="OtrasCuentasPorCobrar",
+                           monto_de="CuentasPorCobrarAIntermediarios", pdf=4259.0, voto_identidad="",
+                           voto_xml_vecino=True, voto_pdf_vecino=False, voto_nota="", persistente=False, xml_a=0.0)])
+    notas = {("X", 2023): [(m.norm_titulo("CUENTAS POR COBRAR A INTERMEDIARIOS"), "saldo 4.259", 35, 11)]}
+    v = m.votar_referencia(c, notas, {c.index[0]: [11]})
+    assert v["voto_ref"].tolist() == ["PDF"] and v["ref_nota"].tolist() == ["cuenta_b+cifra"]
+    assert v["lado"].tolist() == ["contradictorio"]
+
+
+def test_criterio_tipo_1():
+    c = pd.DataFrame([_fila(codigo="ActivosFinancierosACostoAmortizado",
+                            monto_de="ActivosFinancierosAValorRazonableConEfectoEnResultados", persistente=True),
+                      _fila(anio=2020, codigo="ActivosFinancierosACostoAmortizado",
+                            monto_de="ActivosFinancierosAValorRazonableConEfectoEnResultados", persistente=True)])
+    v = m.votar_criterio(c, {("X", 2019): 1, ("X", 2020): 5})
+    assert v["voto_criterio"].tolist() == ["XML", ""] and v["lado"].tolist() == ["XML", "persistente"]
+    assert v["testigos"].iloc[0] == "XML:criterio"
+
+
+def test_medicion_no_toma_el_ajuste_cmf(tmp_path):
+    ruta = tmp_path / "medicion.csv"
+    pd.DataFrame([dict(rut="X", anio=2019, columna="actual", documento="PDF", tipo="ajuste_mercado_cmf")]).to_csv(
+        ruta, index=False)
+    c = pd.DataFrame([dict(rut="X", anio=2019, estado="ESF", columna="actual", lado="XML",
+                           codigo="ActivosFinancierosACostoAmortizado",
+                           monto_de="ActivosFinancierosAValorRazonableConEfectoEnResultados")])
+    assert m.por_medicion(c, ruta)["lado"].tolist() == ["XML"]
+
+
+def test_referencia_no_vota_con_las_dos_cifras():
+    c = pd.DataFrame([_fila(codigo="RemuneracionesSociedadAdministradora", monto_de="OtrosDocumentosYCuentasPorPagar",
+                            pdf=60468.0, xml_a=39305.0)])
+    notas = {("X", 2019): [(m.norm_titulo("OTROS DOCUMENTOS Y CUENTAS POR PAGAR"), "rem 60.468 otros 39.305", 54, 12)]}
+    v = m.votar_referencia(c, notas, {c.index[0]: [12]})
+    assert v["voto_ref"].tolist() == [""] and v["ref_nota"].tolist() == ["dos_cifras"]

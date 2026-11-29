@@ -65,12 +65,12 @@ FORMATO = {"rotulo_otra_cuenta": "glosa_otra_cuenta", "monto_desalineado": "ubic
            "monto_desalineado_columna": "ubicacion/monto_desalineado_columna", "monto_sin_glosa": "monto_sin_glosa",
            "pagina_repetida": "pagina_repetida", "glosa_contradictoria": "inconsistencia_presentacion"}
 PLANTILLA = ("rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta|pagina_repetida|monto_sin_glosa|"
-             "cruce/pdf|cruce/persistente|inconsistencia")
+             "cruce/pdf|cruce/persistente|inconsistencia|medicion|ajuste_mercado")
 
 
 def tipo_plantilla(forma):
     f = str(forma)
-    return ("inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
+    return ("medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
             "glosa_cuenta" if "glosa_otra" in f else "sin_glosa" if "sin_glosa" in f else
             "repetida" if "repetida" in f else "cruce_pdf" if "cruce/pdf" in f else
             "cruce_persistente" if "cruce/persistente" in f else "glosa")
@@ -441,10 +441,12 @@ def senales_cruces():
     clase = pd.Series("revisar", index=c.index)
     clase[xml] = "error"
     clase[xml & (c["dif"].abs() <= umbral)] = "inmaterial"
-    clase[c["lado"].isin(["PDF", "persistente", "glosa_contradictoria"])] = "presentacion"
+    clase[c["lado"].isin(["PDF", "persistente", "glosa_contradictoria", "medicion"])] = "presentacion"
     forma = "cruce/" + c["lado"].map({"XML": "xml", "PDF": "pdf", "persistente": "persistente",
                                       "glosa_contradictoria": "inconsistencia"}).fillna("revisar")
-    doc = c["lado"].map({"XML": "XML", "PDF": "PDF", "persistente": "PDF", "glosa_contradictoria": "PDF"}).fillna("PDF/XML")
+    forma[c["lado"] == "medicion"] = "medicion/cruce"          # va al caso del 03l del fondo-anio
+    doc = c["lado"].map({"XML": "XML", "PDF": "PDF", "persistente": "PDF", "glosa_contradictoria": "PDF",
+                         "medicion": "PDF"}).fillna("PDF/XML")
     f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
     print(f"03j: cruces por lado {c.drop_duplicates(['rut', 'anio', 'estado', 'columna'])['lado'].value_counts().to_dict()}"
           f"; del XML materiales {int((clase == 'error').sum())}, inmateriales {int((clase == 'inmaterial').sum())}")
@@ -456,6 +458,32 @@ def senales_cruces():
                                      for p, a, xa, b, xv, pv in zip(c["pdf"], c["codigo"], c["xml_a"], c["monto_de"],
                                                                     c["xml_vecino"], c["pdf_vecino"])],
                          "pagina": c["pagina"]})
+
+
+def senales_medicion():
+    """03l: el ERI trae cambios en valor razonable y el ESF no tiene nada a valor razonable ni al inicio ni al
+    cierre del periodo (NIIF 9 5.7.1-5.7.2). Hallazgo de presentacion, un caso por fondo-anio (las dos
+    columnas). documento: PDF si la incoherencia esta en el PDF (sola o copiada al XML); XML si solo el XML."""
+    ruta = P / "medicion.csv"
+    if not ruta.exists():
+        print("(sin medicion.csv: correr el 03l)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    print(f"03l: {d.drop_duplicates(['rut', 'anio', 'tipo'])['tipo'].value_counts().to_dict() if 'tipo' in d else ''} "
+          f"(fondo-anio); columnas {len(d)} en {d[['rut', 'anio']].drop_duplicates().shape[0]} "
+          f"fondo-anio ({d['documento'].value_counts().to_dict()})")
+    f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
+    return pd.DataFrame({"fuente": "03l", "rut": d["rut"], "anio_doc": d["anio"],
+                         "documento": d["documento"].map({"ambos": "PDF", "PDF": "PDF", "XML": "XML"}),
+                         "columna": d["columna"], "estado": "ERI",
+                         "linea": "CambiosNetosEnValorRazonableDeActivosYPasivosFinancierosAValorRazonableConEfectoEnResultados",
+                         "nivel": "linea", "dif": d["cambios_vr"], "clase": "presentacion",
+                         "forma": (d["tipo"] if "tipo" in d else "medicion_incoherente") + "/" + d["documento"],
+                         "detalle": [f"cambios VR {f(c)} ({doc}); ESF sin VR al inicio ni al cierre; costo amortizado "
+                                     f"inicio {f(ci)} cierre {f(cc)}"
+                                     for c, doc, ci, cc in zip(d["cambios_vr"], d["documento"], d["ca_inicio"],
+                                                               d["ca_cierre"])],
+                         "pagina": d["pagina"]})
 
 
 def senales():
@@ -596,6 +624,7 @@ def senales():
     s.append(senales_rotulos())
     s.append(senales_testigo())
     s.append(senales_cruces())
+    s.append(senales_medicion())
     s.append(senales_04())
     t = pd.concat(s, ignore_index=True)
     t = t.reindex(columns=COLS + ["grupo"])
@@ -663,8 +692,9 @@ def agrupar(t):
     # 03j: una cuenta cruzada en el XML rompe tambien sus identidades (07) con otras dif: un caso por celda
     x03j = t[(t["fuente"] == "03j") & (t["clase"] == "error") & t["caso_id"].notna()]
     for (rut, anio, col), g in x03j.groupby(["rut", "anio_doc", "columna"]):
+        # solo errores: una reclasificacion u otro hallazgo de la misma columna es otro caso
         mismo = t[(t["rut"] == rut) & (t["anio_doc"] == anio) & (t["columna"] == col) & t["caso_id"].notna()
-                  & (t["documento"] == "XML")]
+                  & (t["documento"] == "XML") & t["clase"].isin(["error", "inmaterial"])]
         ids = set(mismo["caso_id"])
         t.loc[t["caso_id"].isin(ids), "caso_id"] = min(ids)
     # senales sin documento resuelto o "revisar": se pegan a un caso de la misma celda y |dif|
@@ -730,6 +760,9 @@ def tipificar(t):
                     "titulo_otro_estado" if "titulo_otro" in f else "glosa_otra_cuenta" if "glosa_otra" in f else
                     "monto_sin_glosa" if "sin_glosa" in f else "pagina_repetida" if "repetida" in f else
                     "difiere_envio_diario" if "eeff_vs_cmf" in f else
+                    ("medicion_incoherente" if g["forma"].astype(str).str.contains("medicion_incoherente").any()
+                     or not g["forma"].astype(str).str.contains("ajuste_mercado").any() else "ajuste_mercado_cmf")
+                    if "medicion" in f or "ajuste_mercado" in f else
                     "inconsistencia_presentacion" if "inconsistencia" in f else
                     "cruce_pdf" if "cruce/pdf" in f else "cruce_persistente" if "cruce/persistente" in f else
                     "glosa" if "glosa" in f else

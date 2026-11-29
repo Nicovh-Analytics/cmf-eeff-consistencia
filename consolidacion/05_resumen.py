@@ -72,6 +72,27 @@ def main():
         out("errores de origen", len(o), f"afectan {int(o['casos'].sum())} casos; {int((o['casos'] > 1).sum())} "
             f"se propagan (a otro estado, al XML o al anio siguiente)")
     out("fondo-anio con al menos un error", len(fa_err), f"{len(fa_err) / len(con_pdf):.1%} de los que tienen XML y PDF")
+    cr = P / "cruces.csv"
+    if cr.exists():
+        c = pd.read_csv(cr, dtype={"rut": str}, low_memory=False)
+        if "agf_fondos_mismo_cruce" in c:
+            celda = ["rut", "anio", "estado", "columna"]
+            # la celda cuenta si alguna de sus cuentas cruzadas se repite en la AGF (no solo la primera fila)
+            x = c[c["lado"] == "XML"]
+            pat = x[x["agf_fondos_mismo_cruce"] >= 3].drop_duplicates(celda)
+            x = x.drop_duplicates(celda)
+            grupos = pat.groupby(["rut_agf", "anio", "estado", "columna"]).ngroups
+            out("cuentas cruzadas del XML que se repiten en la AGF", len(pat),
+                f"de {len(x)} celdas del lado XML, en {grupos} grupos administradora-anio (el mismo par de cuentas "
+                f"en 3 o mas fondos el mismo anio): error sistematico del XML de la administradora")
+        if "testigos" in c:
+            cel = c.drop_duplicates(["rut", "anio", "estado", "columna"])
+            xn = cel[cel["lado"] == "XML"]
+            out("cuentas cruzadas del XML solo por la nota",
+                int(xn["testigos"].fillna("").str.match(r"XML:nota(?:\s|$)").sum()),
+                f"de {len(xn)} celdas del lado XML: la cifra esta en la nota de la cuenta del PDF y no en la del XML, "
+                f"sin otro testigo; la nota contradice a otro testigo en "
+                f"{int(((cel['lado'] == 'contradictorio') & cel['testigos'].str.contains('nota', na=False)).sum())}")
     ci = P / "casos_impacto.csv"
     if ci.exists():
         im = pd.read_csv(ci, dtype={"rut": str})

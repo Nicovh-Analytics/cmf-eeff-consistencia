@@ -114,7 +114,7 @@ def main():
     print("\nerrores por impacto x tipo:")
     print(pd.crosstab(err["impacto"], err["tipo"], margins=True).reindex(orden + ["All"]).to_string())
     print("\nrel_an de los errores (|dif| / activo neto), percentiles:")
-    print((err["rel_an"].describe(percentiles=[.25, .5, .75, .9, .99]) * 100).round(4).to_string())
+    print((err["rel_an"].describe(percentiles=[.25, .5, .75, .9, .99]).drop("count") * 100).round(4).to_string())
     ev = d[d["tipo"] == "difiere_envio_diario"]
     if len(ev):
         print(f"\ndifiere_envio_diario: {len(ev)}; por impacto {ev['impacto'].value_counts().to_dict()}")

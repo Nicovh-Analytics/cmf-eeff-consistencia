@@ -16,6 +16,11 @@ Por cada fila sin veredicto:
 Guarda la planilla despues de CADA respuesta: se puede cortar con q y retomar.
 Solo escribe las columnas veredicto / doc_con_error / nota de la planilla.
 
+Planilla del testigo de la nota (muestra_nota.py: columna pagina_nota): abre el PDF en la pagina del estado
+y en la de cada nota que trae la cifra; teclas x=XML, e=PDF, r=reclasificacion, n=no_se; el comentario va
+a la columna comentario. a / f abren el PDF del anio anterior / siguiente (el vecino de la columna anterior
+es t-1; el de la actual, t+1).
+
 Planilla de lectura (muestra_lectura.py: columnas etapa y causa): muestra PDF y XML termino a termino y
 el detalle, y la tecla escribe la CAUSA (g d c n a r o) en vez del veredicto.
 """
@@ -34,6 +39,8 @@ DIR_FICHAS = RAIZ / "verificacion" / "fichas"
 VEREDICTOS = {"e": "error_pdf", "x": "error_xml", "l": "lectura", "o": "otro",
               "1": "error_pdf", "2": "error_xml", "3": "lectura", "4": "otro"}
 DOC = {"e": "PDF", "x": "XML", "1": "PDF", "2": "XML"}
+NOTA = {"x": "XML", "e": "PDF", "r": "reclasificacion", "n": "no_se",
+        "1": "XML", "2": "PDF", "3": "reclasificacion", "4": "no_se"}
 CAUSAS = {"g": "glosa_pegada", "d": "desfase", "c": "columna", "n": "digitos", "a": "apertura",
           "r": "error_real", "o": "otro"}
 
@@ -102,9 +109,13 @@ def main():
     planilla = Path(sys.argv[1])
     df = pd.read_excel(planilla, dtype={"rut": str})
     modo_lect = {"etapa", "causa"} <= set(df.columns)     # revision_lectura.xlsx
-    COL, TECLAS = ("causa", CAUSAS) if modo_lect else ("veredicto", VEREDICTOS)
-    for c in ((COL, "nota") if modo_lect else ("veredicto", "doc_con_error", "nota")):
-        df[c] = df[c].fillna("").astype(str) if c in df else ""
+    modo_nota = "pagina_nota" in df.columns                # revision_nota.xlsx (muestra_nota.py)
+    COL, TECLAS = ("causa", CAUSAS) if modo_lect else ("veredicto", NOTA) if modo_nota else ("veredicto", VEREDICTOS)
+    NOTA_COL = "comentario" if modo_nota else "nota"
+    cols_txt = (COL, "nota") if modo_lect else ("veredicto", "comentario") if modo_nota else \
+        ("veredicto", "doc_con_error", "nota")
+    for c in cols_txt:
+        df[c] = df[c].fillna("").astype(str).replace("nan", "") if c in df else ""
 
     res = pd.read_csv(CMF_HOME / "procesado" / "cruce_resumen.csv",
                       dtype={"rut": str}, usecols=["rut", "anio", "pdf"])
@@ -142,7 +153,7 @@ def main():
                 & cs["codigo"].isin({c + "PorSerie" for c in ECP.values()})]
         for r_ in cs.itertuples():
             xml_serie.setdefault((r_.rut, int(r_.anio), r_.contexto, r_.codigo), []).append((r_.serie, r_.valor))
-    if not modo_03c:
+    if not modo_03c and not modo_nota:
         subtotales = cargar_subtotales()
         cta = pd.read_csv(CMF_HOME / "procesado" / "cuentas.csv", dtype={"rut": str, "serie": str},
                           usecols=["rut", "anio", "contexto", "codigo", "serie", "valor"])
@@ -223,7 +234,18 @@ def main():
         i = casos[pos]
         r = df.loc[i]
         anio = int(r["anio"])
-        if modo_lect:
+        if modo_nota:
+            print(f"\n[{pos + 1}/{len(casos)}] {r['rut']} {anio}  {r['estado']} ({r['columna']})  [{r['grupo']}]"
+                  f"  pag. estado {r.get('pagina_estado', '?')}")
+            print(f"  el PDF rotula   {r['cuenta_pdf (a)']}")
+            print(f"  el XML la pone  {r['cuenta_xml (b)']}")
+            print(f"  cifra {monto(r.get('pdf'))} | XML en a {monto(r.get('xml_a'))} | "
+                  f"cuentas en la celda {r.get('cuentas_en_celda', 1)}")
+            print(f"  testigos: {r.get('testigos', '') or '-'} | nota con la cifra: {r.get('pagina_nota', '') or '-'}")
+            vec = "t+1 (comparativo)" if r["columna"] == "actual" else "t-1 (cierre)"
+            print(f"  vecino {vec}: XML en a {monto(r.get('xml_vecino'))} | PDF en a {monto(r.get('pdf_vecino'))}"
+                  f" | PDF en b {monto(r.get('pdf_vecino_b'))} | mismo cruce {r.get('anios_mismo_cruce', '')} anios")
+        elif modo_lect:
             print(f"\n[{pos + 1}/{len(casos)}] {r['rut']} {anio}  {r['etapa']} {r['que']} ({r['columna']})"
                   f"  pag. {r.get('pagina', '?')}")
             tp, tx = terminos(r.get("pdf")), terminos(r.get("xml"))
@@ -276,7 +298,7 @@ def main():
                 print("     ", linea)
             mostrar_xml(r["rut"], anio, r.get("subtotal"), r.get("columna"))
         if r[COL].strip():
-            print(f"  ya revisado: {r[COL]}  |  nota: {r['nota'] or '-'}")
+            print(f"  ya revisado: {r[COL]}  |  {NOTA_COL}: {r[NOTA_COL] or '-'}")
 
         pdf = ruta_pdf(r["rut"], anio)
         anio_t = int(r["anio_t"]) if modo_comp and "anio_t" in r and pd.notna(r["anio_t"]) else anio
@@ -291,6 +313,11 @@ def main():
                     abrir_pdf(ruta, p_) if ruta else print(f"  (sin PDF de {a_})")
             elif not pdf:
                 print("  (sin PDF en cruce_resumen)")
+            elif modo_nota:
+                pags = [r.get("pagina_estado")] + [int(x) for x in re.findall(r"p(\d+)", str(r.get("pagina_nota", "")))]
+                for p_ in dict.fromkeys(pags):
+                    p_ = int(float(p_)) if pd.notna(p_) and str(p_).strip() not in ("", "nan") else None
+                    abrir_pdf(pdf, p_)
             elif modo_03c or modo_lect:
                 for p in str(r.get("paginas", r.get("pagina", ""))).replace(".0", "").split(","):     # ESF y EFE pueden estar en paginas distintas
                     abrir_pdf(pdf, int(p) if p.strip().isdigit() else None)
@@ -299,14 +326,15 @@ def main():
 
         # Primero la ficha (06_ficha): PDF y XML lado a lado, sumas y veredicto t+1. Sin ficha, el PDF.
         ficha = DIR_FICHAS / f"{r['rut']}_{anio}.xlsx"
-        if ficha.exists():
+        if ficha.exists() and not modo_nota:
             print(f"  ficha: {ficha.name}   (p = PDF, v = XML)")
             try:
                 os.startfile(ficha)
             except (AttributeError, OSError):
                 subprocess.Popen(["cmd", "/c", "start", "", str(ficha)])
         else:
-            print("  (sin ficha: PYTHONPATH=. python consolidacion/06_ficha.py --planilla <esta planilla>)")
+            if not modo_nota:
+                print("  (sin ficha: PYTHONPATH=. python consolidacion/06_ficha.py --planilla <esta planilla>)")
             abrir_pdfs_caso()
 
         while True:
@@ -348,11 +376,11 @@ def main():
                 continue
             if k in TECLAS:
                 df.at[i, COL] = TECLAS[k]
-                if not modo_lect:
+                if not modo_lect and not modo_nota:
                     df.at[i, "doc_con_error"] = DOC.get(k, "")
-                anterior = df.at[i, "nota"]
-                nota = input(f"  nota (Enter = {'mantener la anterior' if anterior else 'sin nota'})> ").strip()
-                df.at[i, "nota"] = nota or anterior
+                anterior = df.at[i, NOTA_COL]
+                nota = input(f"  {NOTA_COL} (Enter = {'mantener la anterior' if anterior else 'sin nota'})> ").strip()
+                df.at[i, NOTA_COL] = nota or anterior
                 guardar(df, planilla)
                 pos += 1
                 break
