@@ -72,3 +72,13 @@ def test_titulo_de_nota_repetido_no_es_encabezado_de_pagina():
     m.cabezas(cuerpo, 0, True, traza)
     assert not any(mot == "encabezado de pagina" for _, _, mot in traza)
     assert [n for n, _, mot in traza if mot == "ok"] == [1, 2, 3, 4]
+
+
+def test_nota_1_antes_del_rotulo_en_la_misma_pagina():
+    pag1 = "Estados financieros\n"
+    pag2 = ("Nota 1 Informacion General\nEl fondo es un fondo mutuo con texto suficiente.\n"
+            "NOTAS A LOS ESTADOS FINANCIEROS\n"
+            "Nota 2 Bases de Preparacion\nTexto de las bases de preparacion del fondo.\n"
+            "Nota 3 Criterios Contables\nTexto de los criterios contables del fondo mutuo.\n")
+    n = m.partir([pag1, pag2])
+    assert [x[0] for x in n] == [1, 2, 3]

@@ -184,7 +184,11 @@ def partir(pags, oracion=True, traza=None, diag=None):
         corte.append(corte[-1] + len(t) + 1)
     texto = "\n".join(pags)
     pag_de = lambda pos: next(i for i in range(len(pags)) if corte[i + 1] > pos)
-    pendientes = [m.start() for m in RE_INICIO.finditer(texto)] or [0]
+    # desde cada aparicion de "Notas a los estados financieros" y, si no basta, desde el comienzo de su pagina
+    # (la Nota 1 puede quedar antes del rotulo en el orden del texto: rotulo como encabezado de pagina) y desde
+    # el comienzo del documento
+    inicios = [m.start() for m in RE_INICIO.finditer(texto)]
+    pendientes = inicios + sorted({corte[pag_de(i)] for i in inicios}) + [0]
     if diag is not None and not RE_INICIO.search(texto):
         diag["sin_inicio"] = True
     probados = set()
