@@ -97,7 +97,7 @@ def main():
                                & (nc["clase"] != "probable_error_xml")][["rut", "anio"]].values))
     # Bloque no confiable (alguna fila no suma sus series al Total). Si su columna Total cuadra en todos sus
     # chequeos (transacciones, evolucion) y coincide con el XML en >= 50% de las filas, el Total verifica el
-    # estado aunque las series no sumen (diag_ecp.py: 436 de 639 bloques no confiables; las series quedan sin
+    # estado aunque las series no sumen (diag_ecp_confiable.py: 436 de 639 bloques no confiables; las series quedan sin
     # verificar). Si no, es lectura que no se pudo verificar: no_evaluable (no es un "no": no hay error encontrado).
     ch = leer("ecp_chequeos.csv", usecols=["rut", "anio", "columna", "es_total", "dif"], low_memory=False)
     ch = ch[(ch["columna"] == "actual") & ch["es_total"].astype(str).str.lower().isin(["true", "1"])]
