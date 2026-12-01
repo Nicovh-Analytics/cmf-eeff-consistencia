@@ -1239,3 +1239,24 @@ Base: el mayor activo neto de las dos columnas del XML del anio (un fondo con un
 - cobertura.py contaba como OCR una pagina_ocr "False" (texto no vacio): todo caia en OCR y la plantilla salia en 0. Corregido (y la misma lectura en el 03f, columna informativa).
 
 Perdida de cobertura (6,1 puntos): estructural 2,99 (sin anio siguiente), depende 1,12, plantilla 0,94 (0,77 del ECP), documento 0,45, OCR 0,35, sin texto 0,21. El OCR ya no es la palanca principal; lo recuperable que queda es el lector del ECP (235 fondo-anio) y es detalle por serie.
+
+### D-CU29. La nota de la Circular 1990: TIR de compra contra tasa de mercado (2026-12-01)
+
+**Por que.** Los fondos tipo 1 (Circular 1578: duracion de la cartera <= 90 dias) valorizan la cartera a TIR de compra y la ajustan a mercado cuando la desviacion supera 0,1% de la cartera (Circular 1990, SVS 2010; 0,6% u 0,8% por instrumento). Muchas notas revelan la tabla "valorizacion a TIR de compra / a tasa de mercado / diferencia" (letra c.2). Es el primer chequeo sobre el contenido de una nota, no sobre los estados.
+
+**Lectura (03q).** Texto plano de las notas (03n). Encabezado de la tabla, no de la politica: "TIR de compra", "mercado" y "M$" o "diferencia" a pocos caracteres, o "valorizacion fondos tipo 1" (las menciones de la politica traen 0,1% / 0,6% / 0,8% y no son tabla). Fila de totales con los montos en la misma linea, o la linea "Activos financieros a costo amortizado" si no hay totales (una administradora). 203 tablas distintas en unos 180 de los 651 fondo-anio tipo 1; la tabla que vuelve como comparativo en el PDF siguiente se cuenta una vez. Contra el ESF del XML: 166 tablas tienen la cartera del balance en la columna TIR de compra, 24 en la de mercado, 13 en ninguna.
+
+**Clases (revision 2026-12-01).**
+- **ok** (163): desviacion <= 0,1% y la resta cuadra. Mediana de la desviacion 0,021%.
+- **incoherente** (16, error de la nota): desviacion > 1%. Con duracion <= 90 dias el precio se mueve ~0,25% por punto de tasa; 1% pide unos 4 puntos de tasa en el anio. Revision: un fondo trae +27% en un pagare del Banco Central y -6% en depositos, con duracion de 51 dias segun su propio cuadro de vencimientos (cuyo total es igual a la columna TIR: la columna mala es la de mercado); otro de la misma administradora, +36% y -4% con el mismo patron; un fondo de otra administradora trae en "mercado" las cifras de mercado del anio anterior, un % que no corresponde (-0,028% sobre una diferencia de 22%) y el texto "no existio una desviacion superior a 0,1%". Se marca el dato mercado_copiado.
+- **invertida** (6, error de la nota): la misma tabla vuelve en el comparativo del anio siguiente con TIR de compra y mercado al reves (seis tablas de una administradora en un mismo anio). Una de las dos notas esta mal rotulada y no se sabe cual: un fondo que ajusto a mercado tambien lleva la cartera a mercado, asi que el ESF no decide. Un caso, en la nota de t; de ninguna se deriva una desviacion.
+- **aritmetica** (2, error de la nota): la diferencia impresa no es la resta de las columnas ni la suma de las diferencias por linea.
+- **metodo** (4, hallazgo): la diferencia impresa es la suma de las diferencias por linea en valor absoluto, no la resta de los totales.
+- **desviacion** (3, hallazgo normativo): desviacion > 0,1% con la cartera del ESF a TIR de compra: la nota revela una desviacion sobre el limite sin ajustar.
+- **ajustada** (7, sin observacion): desviacion > 0,1% con el ESF a la columna de mercado: el fondo ajusto, que es lo que pide la norma.
+
+**Concentracion.** 19 de los 24 errores son de una administradora (12 incoherentes, las 6 invertidas, 1 aritmetica), casi todos entre 2018 y 2020: la forma en que esa administradora arma la nota, no errores independientes.
+
+**Efecto.** Errores 840 -> 864 (error_PDF 417 -> 441); fondo-anio con error 14,1% -> 14,5%; hallazgos 1.028 -> 1.035. No mueven el activo neto (linea nota_circular1990). Los 24 entran al estrato error_PDF de la precision sin estar en sus muestras; 3 revisados a mano, 3 confirmados.
+
+**No resuelve.** La tabla por instrumento (limite de 0,6% / 0,8%) y la tabla NIIF 7.25 "valor libro / valor razonable" no se leen; tampoco cual de las dos notas de una tabla invertida esta mal rotulada.

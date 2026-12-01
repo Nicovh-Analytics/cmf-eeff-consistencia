@@ -65,12 +65,13 @@ FORMATO = {"rotulo_otra_cuenta": "glosa_otra_cuenta", "monto_desalineado": "ubic
            "monto_desalineado_columna": "ubicacion/monto_desalineado_columna", "monto_sin_glosa": "monto_sin_glosa",
            "pagina_repetida": "pagina_repetida", "glosa_contradictoria": "inconsistencia_presentacion"}
 PLANTILLA = ("rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta|pagina_repetida|monto_sin_glosa|"
-             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado")
+             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990")
 
 
 def tipo_plantilla(forma):
     f = str(forma)
-    return ("medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
+    return ("circular1990" if "circular1990" in f else
+            "medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
             "glosa_cuenta" if "glosa_otra" in f else "sin_glosa" if "sin_glosa" in f else
             "repetida" if "repetida" in f else "cruce_pdf" if "cruce/pdf" in f else
             "sin_cuenta_xml" if "sin_cuenta_xml" in f else
@@ -505,6 +506,31 @@ def senales_medicion():
                          "pagina": d["pagina"]})
 
 
+def senales_circular1990():
+    """03q: tabla de la Circular 1990 en las notas. incoherente y aritmetica: error de la nota (PDF);
+    desviacion y metodo: hallazgo (un caso por fondo-anio). La tabla repetida como comparativo no cuenta."""
+    ruta = P / "circular1990.csv"
+    if not ruta.exists():
+        print("(sin circular1990.csv: correr el 03q)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    d = d[~d["repetida"].astype(str).str.lower().isin(["true", "1"])
+          & d["clase"].isin(["incoherente", "invertida", "aritmetica", "desviacion", "metodo"])]
+    print(f"03q: tablas de la Circular 1990 con observacion {d['clase'].value_counts().to_dict()}")
+    err = d["clase"].isin(["incoherente", "invertida", "aritmetica"])
+    f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
+    return pd.DataFrame({"fuente": "03q", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": d["columna"], "estado": "ESF", "linea": "nota_circular1990", "nivel": "linea",
+                         "dif": (d["tir"] - d["mercado"]).where(d["clase"] != "aritmetica",
+                                                                d["dif"].abs() - (d["tir"] - d["mercado"]).abs()),
+                         "clase": err.map({True: "error", False: "presentacion"}),
+                         "forma": ("nota_tir/" + d["clase"]).where(err, "circular1990/" + d["clase"]),
+                         "detalle": [f"nota {n}: TIR de compra {f(a)}, mercado {f(b)}, diferencia impresa {f(c)}; "
+                                     f"desviacion {x:.3f}%" for n, a, b, c, x in
+                                     zip(d["nota"], d["tir"], d["mercado"], d["dif"], d["desv_pct"].fillna(0))],
+                         "pagina": pd.NA})
+
+
 def senales():
     s = []
     # 03b: subtotal que no suma (PDF)
@@ -644,6 +670,7 @@ def senales():
     s.append(senales_testigo())
     s.append(senales_cruces())
     s.append(senales_medicion())
+    s.append(senales_circular1990())
     s.append(senales_04())
     t = pd.concat(s, ignore_index=True)
     t = t.reindex(columns=COLS + ["grupo"])
@@ -786,6 +813,8 @@ def tipificar(t):
                     "inconsistencia_presentacion" if "inconsistencia" in f else
                     "cruce_pdf" if "cruce/pdf" in f else "cruce_persistente" if "cruce/persistente" in f else
                     "sin_cuenta_xml" if "sin_cuenta_xml" in f else
+                    "nota_tir_metodo" if "circular1990/metodo" in f else
+                    "desviacion_circular1990" if "circular1990" in f else
                     "glosa" if "glosa" in f else
                     "agregacion_xml" if "agregacion" in f else
                     "reexpresion" if "reexpresion" in f else "criterio" if "criterio" in f else "reclasificacion")

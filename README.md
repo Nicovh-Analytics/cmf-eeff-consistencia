@@ -4,7 +4,7 @@
 
 Este proyecto descarga los estados financieros anuales de los fondos mutuos chilenos publicados por la CMF (2011–2025) y los audita en forma automática, con los mismos criterios que usaría un auditor: cuadraturas, consistencia entre documentos y continuidad entre períodos.
 
-> *English summary: an automated audit of ~4,500 annual financial statements of Chilean mutual funds published by the regulator (CMF). It cross-checks the machine-readable XML against the signed PDF, verifies continuity between years, recomputes subtotals of the balance sheet, income statement and cash-flow statement directly from the PDF using word coordinates (OCR for scanned pages), and checks accounting identities across statements. Every flagging rule was validated against the original documents by manual review. Result (v2.2): 840 errors in 634 of 4,512 fund-years (127 of them move the fund's net assets, 70 above the fund-type NAV-error threshold), at 97.2% ± 2.3 precision on 243 hand-checked cases; v2 also finds accounts swapped in the XML that a figure-by-figure cross-check cannot see, using the notes to the financial statements as a witness, and one contradictory line label in the regulator's own template, copied in 27.6% of the fund-years that print that line. The regulator confirmed it does not check XML against PDF on filing.*
+> *English summary: an automated audit of ~4,500 annual financial statements of Chilean mutual funds published by the regulator (CMF). It cross-checks the machine-readable XML against the signed PDF, verifies continuity between years, recomputes subtotals of the balance sheet, income statement and cash-flow statement directly from the PDF using word coordinates (OCR for scanned pages), and checks accounting identities across statements. Every flagging rule was validated against the original documents by manual review. Result (v2.3): 864 errors in 654 of 4,512 fund-years (127 of them move the fund's net assets, 70 above the fund-type NAV-error threshold), at 97.2% ± 2.3 precision on 243 hand-checked cases; v2 also finds accounts swapped in the XML that a figure-by-figure cross-check cannot see, using the notes to the financial statements as a witness, and one contradictory line label in the regulator's own template, copied in 27.6% of the fund-years that print that line. The regulator confirmed it does not check XML against PDF on filing.*
 
 ---
 
@@ -17,27 +17,28 @@ Cada fondo mutuo entrega a la CMF dos versiones de sus estados financieros:
 
 Nadie verifica de forma sistemática que digan lo mismo. Consultada por este proyecto, la CMF respondió (noviembre de 2026) que no existe un procedimiento de verificación de correspondencia entre las cifras del XML y las del PDF de un mismo envío al recibirlos. Tampoco se verifica que el "año anterior" que muestra cada reporte coincida con lo que se auditó ese año, ni que el PDF sume.
 
-## En cifras (v2.2, fondos mutuos)
+## En cifras (v2.3, fondos mutuos)
 
 | | |
 |---|---|
 | estados financieros anuales revisados | **4.512** fondo-año (432 fondos, 27 administradoras, 2011–2025) |
 | celdas fondo-año × estado evaluables | 98,4% (19 PDF no se pueden verificar: 0 páginas, solo la opinión del auditor o escaneados sin texto) |
 | celdas evaluables sin ningún error | 95,6%; cobertura media de los peldaños de verificación 93,9% |
-| **errores**, contados una vez aunque los vean varias etapas | **840**: 417 en el PDF (182 de ellos, un monto impreso en la línea de otra cuenta), 296 en el XML (210 de ellos, cuentas cruzadas que el cruce de cifras no ve), 104 cuentas cruzadas en uno de los dos documentos sin poder decir cuál, 23 de continuidad |
-| errores de origen (un error arrastrado a otra celda o al año siguiente cuenta una vez) | 674 |
+| **errores**, contados una vez aunque los vean varias etapas | **864**: 441 en el PDF (182 de ellos, un monto impreso en la línea de otra cuenta; 24 en la nota de la Circular 1990), 296 en el XML (210 de ellos, cuentas cruzadas que el cruce de cifras no ve), 104 cuentas cruzadas en uno de los dos documentos sin poder decir cuál, 23 de continuidad |
+| errores de origen (un error arrastrado a otra celda o al año siguiente cuenta una vez) | 698 |
 | **errores que mueven el activo neto** (activo neto del ESF, ECP, resultado del ERI) | **127** en 121 fondo-año: **70** superan el umbral de error de valor cuota de su tipo de fondo (0,10% money market, 0,25% deuda, 0,50% el resto), 22 desde 0,01%, 35 menos |
-| errores de clasificación y otras líneas (no mueven el activo neto) | 713: cuenta equivocada, subtotal del EFE, cuenta cruzada. Tamaño sobre el activo neto: 348 desde 0,6%, 27 desde el umbral del tipo, 338 menos |
+| errores de clasificación y otras líneas (no mueven el activo neto) | 737: cuenta equivocada, subtotal del EFE, cuenta cruzada, nota de la Circular 1990. Tamaño sobre el activo neto: 364 desde 0,6%, 33 desde el umbral del tipo, 340 menos |
 | estados financieros distintos del envío diario a la CMF (base del valor cuota) | 16; 15 desde 0,01% del activo neto, 3 sobre el umbral de su tipo |
-| fondo-año con al menos un error | 634 (14,1%) |
+| fondo-año con al menos un error | 654 (14,5%) |
 | **precisión** (243 casos revisados a mano en siete muestras) | **97,2% ± 2,3** (PDF 98%, ubicación del PDF por testigo 95%, XML 96%, cuentas cruzadas del XML 56/56, documento sin determinar 94%, continuidad 100%) |
-| hallazgos que no son error (presentación, reexpresiones, reclasificaciones, desglose distinto, rótulos, ajuste a mercado, conceptos sin cuenta en el XML) | 1.028 en 824 fondo-año (18,3%); con error o hallazgo, 1.257 fondo-año (27,9%). Precisión medida solo en una muestra de 36 |
+| hallazgos que no son error (presentación, reexpresiones, reclasificaciones, desglose distinto, rótulos, ajuste a mercado, conceptos sin cuenta en el XML) | 1.035 en 827 fondo-año (18,3%); con error o hallazgo, 1.279 fondo-año (28,3%). Precisión medida solo en una muestra de 36 |
 | cartera a costo amortizado con cambios en valor razonable en el ERI | 135 fondo-año con el ajuste a mercado de la Circular 1990 (fondos tipo 1: criterio del regulador, no es error); 14 sin esa explicación (medición incoherente) |
+| tabla TIR de compra / mercado de la Circular 1990 en las notas | 203 tablas en unos 180 fondo-año tipo 1: 163 sin observación, 24 errores de la nota (16 con una columna de mercado que no corresponde, 6 con las columnas invertidas entre un año y el siguiente, 2 con la diferencia mal restada), 3 desviaciones sobre el 0,1% sin ajustar, 4 que suman las brechas en valor absoluto; 19 de los 24 errores, en una administradora |
 | glosa contradictoria del propio modelo CMF ("Otros ingresos de operación pagados") | la copian 1.016 de 3.680 fondo-año que imprimen la cuenta (27,6%), en 11 de 26 administradoras |
 
 La **gravedad** separa primero lo que mueve el activo neto, que es lo que el partícipe lee como el valor de su cuota, de los errores de clasificación, que no lo mueven. Una cartera puesta en la cuenta equivocada siempre supera el 0,6% del activo neto: su tamaño es un dato, no una consecuencia. El impacto mide cada error contra el activo neto del fondo (el mayor de las dos columnas del año) y el umbral de su tipo de fondo, tomado de la Nota 1 de los estados financieros (95% de los fondo-año; el resto usa 0,50%). Los umbrales son los de la industria local para errores de valor cuota, más estrictos que la referencia europea (CSSF 24/856: 0,20 / 0,50 / 1%). Nuestros errores son de lo informado, no del cálculo diario del valor cuota: un error sobre el umbral significa que el estado financiero informa mal una cifra en una magnitud que un auditor consideraría material, no que el valor cuota con que operaron los partícipes estuviera mal.
 
-Un **error** es una cifra que no cuadra con su propio documento, que difiere entre documentos cuando uno de ellos es demostrablemente el malo, o un monto impreso en la línea de otra cuenta. Por administradora, la tasa de celdas con error es 3,76%: comparando el intervalo de confianza de cada una con esa tasa, 6 están por debajo (0,94–2,39%), 3 por encima (5,14–9,30%), 6 no se distinguen y 12 tienen pocas celdas para decirlo. No se publican resultados por fondo ni por administradora (ver *Uso responsable*). Las cifras salen de `consolidacion/05_resumen.py`; el contraste de los hallazgos con NIC 1, NIC 7 y NIIF 9 está en [`docs/contraste_ifrs.md`](docs/contraste_ifrs.md). Las cifras de v1 quedan en el tag `v1-fm`, las de v2 en `v2-fm` y las de v2.1 en `v2.1-fm`.
+Un **error** es una cifra que no cuadra con su propio documento, que difiere entre documentos cuando uno de ellos es demostrablemente el malo, o un monto impreso en la línea de otra cuenta. Por administradora, la tasa de celdas con error es 3,89%: comparando el intervalo de confianza de cada una con esa tasa, 8 están por debajo (0,94–2,39%), 2 por encima (8,41–9,30%), 5 no se distinguen y 12 tienen pocas celdas para decirlo. No se publican resultados por fondo ni por administradora (ver *Uso responsable*). Las cifras salen de `consolidacion/05_resumen.py`; el contraste de los hallazgos con NIC 1, NIC 7 y NIIF 9 está en [`docs/contraste_ifrs.md`](docs/contraste_ifrs.md). Las cifras de v1 quedan en el tag `v1-fm`, las de v2 en `v2-fm`, las de v2.1 en `v2.1-fm` y las de v2.2 en `v2.2-fm`.
 
 ## Qué cambió desde v1
 
@@ -74,6 +75,17 @@ Un **error** es una cifra que no cuadra con su propio documento, que difiere ent
 - La precisión se mide con 175 casos: los límites inferiores por estrato van de 82% (continuidad) a 92% (PDF).
 - El lector de PDF no cubre las páginas escaneadas sin texto ni todas las plantillas; lo que no se pudo leer queda como "no evaluable".
 - Una cuenta clasificada distinto en el XML puede responder a un cambio de criterio de la administradora; se cuenta como error porque el XML no dice lo mismo que su propio PDF, pero falta medir si esos casos se agrupan por administradora y año.
+
+## Qué cambió en v2.3: la nota de la Circular 1990
+
+Los fondos tipo 1 (duración de la cartera de 90 días o menos) valorizan su cartera a TIR de compra y deben ajustarla a mercado cuando la diferencia supera 0,1% (Circular 1990, 2010). Muchas notas revelan la tabla "valorización a TIR de compra / a tasa de mercado / diferencia". Es el primer chequeo sobre el contenido de una nota y no sobre los estados: se lee la fila de totales, se comprueba la resta y se mide la desviación.
+
+- **Una columna de mercado que no corresponde** (16 tablas). Con una duración de 90 días, el precio de la cartera se mueve cerca de 0,25% por cada punto de tasa; una desviación sobre 1% pediría movimientos de tasa que no ocurrieron. En las tablas revisadas, un pagaré del Banco Central figura 27% y 36% sobre su valor a TIR de compra mientras los depósitos quedan 4–6% por debajo, y otra trae en "mercado" las cifras del año anterior junto a un texto que dice que no hubo desviación.
+- **Columnas invertidas** (6): la misma tabla vuelve en el comparativo del año siguiente con TIR de compra y mercado al revés. Una de las dos notas está mal rotulada; no se puede decir cuál (un fondo que ajustó a mercado también lleva la cartera a mercado).
+- **Diferencia mal restada** (2) y **brechas sumadas en valor absoluto** en vez de restar los totales (4, hallazgo de presentación).
+- **Desviación sobre 0,1% con la cartera a TIR de compra** (3, hallazgo normativo). Las desviaciones sobre 0,1% con el balance a valor de mercado son el ajuste que pide la norma y no se marcan.
+
+19 de los 24 errores son de una misma administradora, casi todos entre 2018 y 2020: la forma en que arma esa nota, no errores independientes.
 
 ## Qué cambió en v2.2: error o presentación
 
@@ -139,6 +151,7 @@ Con eso, 66 celdas más quedan del lado del XML y casi ninguna depende de un sol
 | 3k | `03k_tipo_fondo.py` | **Tipo de fondo** (clasificación CMF 1 a 8) desde la Nota 1 de cada año. |
 | 3n | `03n_notas.py` | **Notas:** texto completo de cada PDF y una fila por nota, partida por su encabezado. |
 | 3l | `03l_medicion.py` | **Medición:** ERI con cambios en valor razonable sin nada a valor razonable en el ESF; separa el ajuste a mercado de la Circular 1990. |
+| 3q | `03q_circular1990.py` | **Nota de la Circular 1990:** la tabla TIR de compra / mercado de los fondos tipo 1: resta, desviación sobre 0,1%, columna de mercado imposible para la duración del fondo, columnas invertidas entre años; cuál columna es la cartera del ESF. |
 | 3j | `03j_cruces.py` | **Cuentas cruzadas:** una cifra que el PDF rotula como una cuenta y el XML pone en otra; deciden el lado los documentos del año vecino, la nota de la cuenta, la nota que cita la línea y el criterio del fondo. |
 | 3g | `03g_localizacion.py` | **Localización:** cuando un subtotal del PDF no suma, sigue la cadena hasta el efectivo del balance para decir qué cifra está mala (el subtotal impreso o una línea) o si es lectura. |
 | 4 | `04_candidatos.py` | Tipifica las discrepancias del cruce (redistribución entre series, signo invertido, rótulo, agregación), les asigna gravedad y aplica materialidad. |
@@ -284,13 +297,15 @@ Además, **3 XML repiten íntegramente las cifras del año anterior**, con el pe
 
 | tipo | errores | revisados | confirmados | precisión (IC 95%) |
 |---|---|---|---|---|
-| error del PDF (etapas de v1) | 251 | 86 | 84 | 98% (92–99%) |
+| error del PDF (etapas de v1 y nota de la Circular 1990) | 275 | 86 | 84 | 98% (92–99%) |
 | error del PDF: cifra en otra cuenta, con testigo (03j) | 166 | 22 | 21 | 95% (78–99%) |
 | error del XML (etapas de v1) | 86 | 45 | 43 | 96% (85–99%) |
 | error del XML: cuentas cruzadas (03j) | 210 | 56 | 56 | 100% (94–100%) |
 | cuenta cruzada, documento sin determinar (03j) | 102 | 16 | 15 | 94% (72–99%) |
 | continuidad | 23 | 18 | 18 | 100% (82–100%) |
-| **total** | **840**³ | **243** | | **97,2% ± 2,3** |
+| **total** | **864**³ | **243** | | **97,2% ± 2,3** |
+
+Los 24 errores de la nota de la Circular 1990 (03q) entran al estrato del PDF sin estar en sus muestras; se revisaron 3 a mano, los tres confirmados. La precisión del estrato se recalcula con la próxima muestra.
 
 ³ Dos cuentas cruzadas sin documento determinado que además ven otras etapas no tienen casos revisados y no entran al estimador.
 

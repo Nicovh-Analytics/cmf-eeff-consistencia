@@ -1,0 +1,207 @@
+fondo-anio tipo 1: 651; con notas partidas: 611
+mencionan la TIR de compra: 587; con 'mercado' y >= 2 montos cerca: 550
+fragmentos por nota (n de la nota): {2: 338, 5: 244, 4: 107, 3: 96, 26: 58, 6: 50, 7: 48, 28: 14}
+
+===== 8026 2011 nota 5 (2 montos) =====
+ción controla el capital sobre la base del valor de activos netos atribuibles a partícipes de
+cuotas en circulación
+5.5 Estimación del valor razonable
+La valorización de los instrumentos se realiza a TIR de compra, metodología empleada por toda la industria, en
+conformidad a la normativa vigente. No obstante, en el caso excepcional que existieran diferencias relevantes en
+relación a la valorización a TIR de mercado, la decisión será determinada por el Gerente General, si la cartera es
+ajustada a mercado los precios de los instrumentos son proveídos por un agente externo (Riskamerica).
+Con el fin de representar el valor económico de la cuota y reducir los problemas de asimetría de información entre
+los partícipes. Específicamente, Banchile AGF para sus fondos capital financiero realiza un monitoreo diario del gap
+de valorización, ajustando en caso que sobrepase el límite interno.
+En siguiente cuadro se presenta el valor razonable de los activos y pasivos financieros del fondo a costo amortizado:
+Activo Valor Libro M$ Valor Razonable M$
+Efectivo y efectivo equivalente 1.032.220 1.032.2
+
+===== 8107 2011 nota 2 (3 montos) =====
+ar N° 1.990, del 28 de octubre de 2010, los instrumentos
+financierosquecomponen lacarteradeinversiónsevalorizarándeacuerdoa latasainterna deretorno
+implícita en las operaciones de compra, esto es, su TIR de compra. Así mismo, desde marzo de 2011,
+fechadeentradaenvigenciadelacitadanorma,seestablecieronlaspolíticasderealizacióndeajustesa
+precios de mercado para este tipo de inversiones. Estas políticas consideran el ajuste de las carteras a
+mercadoantelaexistenciadelassiguientesdesviaciones:
+- Desviaciones superiores a un 0,1% del valor presente de la cartera valorizados sus instrumentos a
+TIRdecompraoalaúltimatasadevalorizaciónsegúncorrespondiere,respecto asuvalorizacióna
+tasademercado.Enestecasoseefectúanajustesenunoomásdelosinstrumentoscomponentesde
+lacarteradelfondo,demaneratalquedichadesviaciónsereduzcaaporcentajesmenoresa0,1%.
+- Desviaciones superiores a un 0,6% de valor presente de un instrumento nominal valorizado a TIR
+de compra o a la última tasa de valorización según corresponda, respecto a su valoración a tasa de
+mercado. En este caso, se procederá a ajustar la valorización
+
+===== 8320 2018 nota 2 (2 montos) =====
+da instrumento, utilizando como tasa
+de descuento la tasa interna de retorno implícita en la adquisición del instrumento (TIR
+de compra).
+Cuando existan diferencias relevantes entre la valorización a TIR de compra y TIR de
+mercado, la Administración realizará los ajustes a la valorización de la cartera de
+inversión del Fondo. (Según se indica en la Nota 2.6).
+16
+FONDO MUTUO CONVENIENCIA BANCOESTADO
+Notas a los Estados Financieros
+Al 31 de diciembre de 2018 y 2017
+2. Resumen de Criterios Contables Significativos (Continuación)
+2.7 Criterio de valorización de instrumentos (Continuación)
+Adicionalmente conforme a la Circular N° 1.990 del 28 de octubre de 2010, los
+instrumentos que se valorizan a TIR de compra (Fondo Tipo 1), deberán establecer, en
+forma detallada, políticas de realización de ajustes a precios de mercado para este tipo
+de inversiones. Estas políticas deberán determinar los rangos porcentuales para el
+ajuste de mercado:
+Ajustes a nivel de cartera:
+Ante la existencia de desviaciones superiores a un 0,1% del valor presente de la cartera
+valorizada a su TIR de compra respect
+
+===== 8338 2013 nota 2 (3 montos) =====
+del 28 de octubre de 2010, los instrumentos financieros
+que componen la cartera de inversión se valorizarán de acuerdo a la tasa interna de retorno implícita en
+las operaciones de compra, esto es, su TIR de compra. Así mismo, desde marzo de 2011, fecha de
+entrada en vigencia de la citada norma, se establecieron las políticas de realización de ajustes a precios de
+mercado para este tipo de inversiones. Estas políticas consideran el ajuste de las carteras a mercado ante
+la existencia de las siguientes desviaciones:
+- Desviaciones superiores a un 0,1% del valor presente de la cartera valorizados sus instrumentos a TIR de
+compra o a la última tasa de valorización según correspondiere, respecto a su valorización a tasa de
+mercado. En este caso se efectúan ajustes en uno o más de los instrumentos componentes de la cartera del
+Fondo, de manera tal que dicha desviación se reduzca a porcentajes menores a 0,1%.
+- Desviaciones superiores a un 0,6% de valor presente de un instrumento nominal valorizado a TIR de
+compra o a la última tasa de valorización según corresponda, respecto a su valoración
+
+===== 8187 2019 nota 2 (2 montos) =====
+á fundamentar si
+corresponde o no efectuar ajustes a la valorización de la cartera de inversiones del Fondo.
+Conforme a la Circular N°1.990 del 28 de octubre de 2010, los instrumentos que valorizan a
+TIR de compra (Fondos Tipo 1), deberán establecer, en forma detallada, políticas de realización
+de ajustes a precios de mercado para este tipo de inversiones. Estas políticas deberán
+determinar los rangos porcentuales para el ajuste de mercado:
+(v.1) Ajustes a nivel de cartera
+Las Sociedades Administradoras deberán determinar el porcentaje de desviación del valor
+presente de la cartera, cuando sus instrumentos son valorizados a TIR de compra o a la última
+tasa de valorización según correspondiere, respecto a su valorización a tasa mercado, sobre el
+cual deberán establecerse políticas de monitoreo y las desviaciones ser informadas al Gerente
+General de la Sociedad, a objeto de que este decida sobre la eventual realización de ajustes,
+en uno o más de los instrumentos componentes de la cartera del Fondo.
+Con todo, ante la existencia de desviaciones superiores a 0,1% del valor presente de la
+
+===== 8618 2011 nota 3 (3 montos) =====
+cederá de la siguiente forma:
+Ajustes a nivel de cartera
+Las sociedades administradoras deberán determinar el porcentaje de desviación del valor
+presente de la cartera, valorizados sus instrumentos a TIR de compra o a la última tasa de
+valorización según correspondiere, respecto a su valorización a tasa mercado, sobre el cual
+deberán establecerse políticas de monitoreo y las desviaciones ser informadas al gerente
+general de la sociedad, a objeto de que este decida sobre la eventual realización de ajustes,
+en uno o más de los instrumentos componentes de la cartera del Fondo.
+Con todo, ante la existencia de desviaciones superiores a 0,1% del valor presente de la
+cartera valorizados sus instrumentos a TIR de compra o a la última tasa de valorización
+según correspondiere, respecto a su valorización a tasa mercado, se efectuarán ajustes en uno
+o más de los instrumentos componentes de la cartera del Fondo, de manera que dicha
+desviación se reduzca a porcentajes menores al 0,1%.
+Ante desviaciones superiores a un 0,6% del valor presente de un instrumento nominal
+valorizado a TIR de compra o 
+
+===== 8945 2014 nota 2 (2 montos) =====
+ de inversiones al valor
+resultante de actualizar el o los pagos futuros de cada instrumento, utilizando como tasa de
+descuento la tasa interna de retorno implícita en la adquisición del instrumento (TIR de compra).
+En todo caso, cuando existan diferencias relevantes entre la valorización a TIR de compra y TIR
+de mercado, el gerente general de la sociedad administradora deberá fundamentar si corresponde
+o no efectuar ajustes a la valorización de la cartera de inversiones del fondo.
+Adicionalmente conforme a la Circular N°1.990 del 28 de octubre de 2010, los instrumentos que
+valorizan a TIR de compra (Fondo Tipo 1), deberán establecer, en forma detallada, políticas de
+realización de ajustes a precios de mercado para este tipo de inversiones. Estas políticas deberán
+determinar los rangos porcentuales para el ajuste de mercado:
+Ajustes a nivel de cartera:
+Ante la existencia de desviaciones superiores a un 0,1% del valor presente de la cartera
+valorizada a su TIR de compra respecto a su valorización a tasa de mercado, se efectuarán ajustes
+en uno o más de los instrumentos que conforman l
+
+===== 8011 2016 nota 2 (4 montos) =====
+tido por la
+Superintendencia de Valores y Seguros, el Fondo valoriza los instrumentos que conforman
+su cartera de inversiones a la tasa interna de retorno implícita en la adquisición del
+instrumento (TIR de compra), contabilizándolos a su costo amortizado menos su deterioro si
+es que hubiese.
+La Superintendencia de Valores y Seguros a través de su Circular N° 1.990 del 28 de octubre
+de 2010 estableció políticas de realización de ajustes a precios de mercado para este tipo de
+Fondos tanto a nivel de cartera como a nivel de instrumentos.
+En dicha circular la Superintendencia de Valores y Seguros determinó rangos de desviación
+para la cartera total o instrumentos específicos medidos a la TIR de compra y su valor de
+mercado, sobre los cuales la Sociedad Administradora deberá ajustar la valorización de sus
+inversiones. Los rangos mínimos de desviación establecidos son los siguientes:
+i) Un 0,1% de desviación a nivel de cartera total y,
+ii) Un 0,6% o 0,8% de desviación para instrumentos individuales en moneda nacional o
+instrumentos individuales en moneda distinta del peso chileno respecti
+
+===== 8057 2015 nota 7 (13 montos) =====
+014 el Fondo Santander Money Market presenta la siguiente información 
+según Circular N° 1990 Letra c.2 
+Money Market al 31 de diciembre de 2015 
+Valorización fondos tipo 1, según circular N ° 1990 A TIR de 
+compra M$ 
+A tasa de 
+mercado M$ Diferencia M$ 
+Depósitos y/o pagares de bancos e instituciones financieras 783.960.764 783.959.521 (1.243)
+Bonos de bancos e instituciones financieras - - -
+Letras de créditos de bancos e instituciones financieras - - -
+Pagarés de empresas 1.477 1.477 -
+Bonos de empresas y de sociedades securitizadoras - - -
+Pagarés emitidos por Estados y bancos centrales - - -
+Bonos emitidos por Estados y bancos centrales - - -
+Otros instrumentos e inversiones financieras 81.704.326 81.704.326 -
+TOTALES 865.666.567 865.665.323 (1.243)
+Money Market al 31 de diciembre de 2014 
+Valorización fondos tipo 1, según circular N ° 1990 A TIR de 
+compra M$ 
+A tasa de 
+mercado M$ Diferencia M$ 
+Depósitos y/o pagares de bancos e instituciones financieras 769.038.784 768.781.886 (256.898)
+Bonos de bancos e instituciones financieras - -
+Letras de créditos de bancos e institucio
+
+===== 8629 2024 nota 2 (4 montos) =====
+o amortizado (OC N° 592), continuación
+Los criterios para realizar los ajustes a la valorización son los siguientes:
+(cid:127) Ajustes a nivel de cartera: A nivel de cartera, la brecha al valorizar a TIR de compra o la última tasa
+de valorización según corresponda, no podrá exceder el 0,1% del valor que dicha cartera tendría al
+valorizarse a tasa de mercado.
+(cid:127) Ajustes a nivel de instrumento: A nivel de instrumento, y cuando se trate de instrumentos a tasa
+nominal, la brecha al valorizar la cartera a TIR de compra o la última tasa de valorización según
+corresponda, no podrá exceder el 0,6% del valor que dicha cartera tendría al valorizarse a tasa de
+mercado. Cuando se trate de instrumentos denominados en monedas distintas al dólar de Estados
+Unidos y en otras unidades de reajuste, la brecha al valorizar a TIR de compra o la última tasa de
+valorización según corresponda, no podrá exceder el 0,8% del valor que dicha cartera tendría al
+valorizarse a tasa de mercado.
+(cid:127) Ajustes por otra causa: Conforme a lo establecido en la Circular N° 1.990 y a sus posteriores
+modificacio
+
+===== 8177 2016 nota 2 (2 montos) =====
+orresponde o no efectuar ajustes a la
+valorización de la cartera de inversiones del Fondo. Adicionalmente conforme a la Circular Nro. 1.990 del 28 de
+Octubre de 2010, los instrumentos que valorizan a TIR de compra (Fondo Tipo 1), deberán establecer, en forma
+detallada, políticas de realización de ajustes a precios de mercado para este tipo de inversiones. Estas políticas
+deberándeterminarlosrangosporcentualesparaelajustedemercado:
+KAjustesaniveldecartera:Antelaexistenciadedesviacionessuperioresaun0,1%delvalorpresentedelacartera
+valorizada a su TIR de compra respecto a su valorización a tasa de mercado, se efectuaran ajustes en uno o más de
+los instrumentos que conforman la cartera del Fondo, de manera tal que dicha desviación se reduzca a porcentajes
+menoresa0,1%.
+K Ajustes a nivel de instrumentos: Ante desviaciones superiores a un 0,6% del valor presente de un instrumento
+nominal valorizado a TIR de compra o a la última tasa de valorización según corresponda, respecto a su valoración a
+tasa de mercado, se procederá a ajustar la valorización del instrumento en cuestión, de manera tal
+
+===== 10431 2025 nota 5 (2 montos) =====
+ de inversiones al valor resultante de actualizar el o los pagos futuros de cada instrumento, utilizando como
+tasa de descuento la tasa interna de retorno implícita en la adquisición del instrumento (TIR de compra).
+En todo caso, cuando existan diferencias relevantes entre la valorización a TIR de compra y TIR de mercado, el gerente general
+de la sociedad administradora deberá fundamentar si corresponde o no efectuar ajustes a la valorización de la cartera de
+inversiones del Fondo.
+FONDO MUTUO COMPASS LIQUIDEZ Página 14
+NOTAS A LOS ESTADOS FINANCIEROS
+Al 31 de diciembre 2025, 2024
+Nota 3 Principales criterios contables significativos, continuación
+Adicionalmente conforme a la Circular N° 1.990 del 28 de octubre de 2010, los instrumentos que valorizan a TIR de compra
+(Fondos Tipo 1), deberán establecer, en forma detallada, políticas de realización de ajustes a precios de mercado para este tipo
+de inversiones. Estas políticas deberán determinar los rangos porcentuales para el ajuste de mercado:
+Ajustes a nivel de cartera:
+Ante la existencia de desviaciones superiores a un -0,1% (rango 
