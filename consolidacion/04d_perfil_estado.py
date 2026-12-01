@@ -7,7 +7,8 @@ plantillas dificiles parece mas limpia porque se lee menos. Aqui cada fondo-anio
 actual del PDF de ese anio) tiene un estado por peldano: si / no / no_evaluable.
 
   documento      el PDF es del fondo y periodo, y trae estados (03f)
-  entidades      se ubicaron los subtotales y lineas clave del estado (03b, 03c; ECP: bloque del 03d)
+  entidades      se ubicaron los subtotales y lineas clave del estado (03b, 03c; ECP: bloque confiable del 03d,
+                 o con la columna Total verificable aunque las series no sumen; si no, no_evaluable)
   suma           cada subtotal suma sus lineas en el PDF (03b; ECP: identidades del 03d)
   entre_estados  identidades con otros estados del mismo PDF (03c)
   file           el PDF dice lo mismo que el XML (03b; ECP: coincidencia del bloque con el XML)
@@ -94,9 +95,21 @@ def main():
     nc = leer("ecp_no_cuadra.csv", usecols=["rut", "anio", "columna", "clase"])
     err_ecp = set(map(tuple, nc[(nc["columna"] == "actual") & nc["clase"].str.startswith("probable_error")
                                & (nc["clase"] != "probable_error_xml")][["rut", "anio"]].values))
-    b["entidades"] = b["confiable"].map({True: "si", False: "no"})
+    # Bloque no confiable (alguna fila no suma sus series al Total). Si su columna Total cuadra en todos sus
+    # chequeos (transacciones, evolucion) y coincide con el XML en >= 50% de las filas, el Total verifica el
+    # estado aunque las series no sumen (diag_ecp.py: 436 de 639 bloques no confiables; las series quedan sin
+    # verificar). Si no, es lectura que no se pudo verificar: no_evaluable (no es un "no": no hay error encontrado).
+    ch = leer("ecp_chequeos.csv", usecols=["rut", "anio", "columna", "es_total", "dif"], low_memory=False)
+    ch = ch[(ch["columna"] == "actual") & ch["es_total"].astype(str).str.lower().isin(["true", "1"])]
+    tot = ch.assign(ok=ch["dif"].abs() <= 2).groupby(["rut", "anio"])["ok"].all()
+    coinc = pd.to_numeric(b["coincide"], errors="coerce").fillna(0)
+    b["total_sirve"] = [bool(tot.get((r, a), False)) and c >= 0.5 for r, a, c in zip(b["rut"], b["anio"], coinc)]
+    leido = b["confiable"] | b["total_sirve"]
+    b["entidades"] = leido.map({True: "si", False: "no_evaluable"})
     b["suma"] = ["no_evaluable" if not c else ("no" if (r, a) in err_ecp else "si")
-                 for r, a, c in zip(b["rut"], b["anio"], b["confiable"])]
+                 for r, a, c in zip(b["rut"], b["anio"], leido)]
+    print(f"ECP: bloques actuales {len(b)}; confiables {int(b['confiable'].sum())}; no confiables con el Total "
+          f"verificable {int((~b['confiable'] & b['total_sirve']).sum())}")
     b["file"] = b["coincide"].map(lambda x: "no_evaluable" if pd.isna(x) else ("si" if x >= 1 else "no"))
     ecp = b.set_index(K)[["entidades", "suma", "file"]]
 

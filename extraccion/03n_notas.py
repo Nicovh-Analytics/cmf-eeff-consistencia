@@ -155,7 +155,8 @@ def cabezas(texto, ini, oracion=True, traza=None):
         if re.search(r"\.{4,}|\s\d{1,3}\s*$", titulo):       # linea de indice ("..... 12")
             anota(n, m, "indice")
             continue
-        if not (n == ultimo + 1 or (ultimo and n == ultimo + 2)):
+        # sin Nota 1 reconocible (titulo en imagen o pegado a otro texto) la cadena puede partir en "Nota 2"
+        if not (n == ultimo + 1 or (ultimo and n == ultimo + 2) or (not ultimo and n == 2 and con_nota)):
             anota(n, m, f"secuencia (ultimo {ultimo})")
             continue
         # sin "Nota" delante y sin puntuacion tras el numero ("6 No se contemplan limites..."), el titulo va en
@@ -200,7 +201,7 @@ def partir(pags, oracion=True, traza=None, diag=None):
         if traza is not None:
             traza.append((None, f"-- desde la posicion {ini} (pagina {pag_de(ini) + 1 if texto else 0})", ""))
         heads = cabezas(texto, ini, oracion, traza)
-        if len(heads) < 3 or heads[0][0] != 1:
+        if len(heads) < 3 or heads[0][0] not in (1, 2):
             if diag is not None:
                 diag.setdefault("motivo", "menos de 3 encabezados" if len(heads) < 3 else "no parte en la nota 1")
             continue

@@ -41,6 +41,8 @@ VEREDICTOS = {"e": "error_pdf", "x": "error_xml", "l": "lectura", "o": "otro",
 DOC = {"e": "PDF", "x": "XML", "1": "PDF", "2": "XML"}
 NOTA = {"x": "XML", "e": "PDF", "r": "reclasificacion", "n": "no_se",
         "1": "XML", "2": "PDF", "3": "reclasificacion", "4": "no_se"}
+HALLAZGO = {"h": "hallazgo", "e": "error_pdf", "x": "error_xml", "l": "lectura", "o": "otro", "n": "no_se",
+            "1": "hallazgo", "2": "error_pdf", "3": "error_xml", "4": "lectura", "5": "otro", "6": "no_se"}
 CAUSAS = {"g": "glosa_pegada", "d": "desfase", "c": "columna", "n": "digitos", "a": "apertura",
           "r": "error_real", "o": "otro"}
 
@@ -110,7 +112,9 @@ def main():
     df = pd.read_excel(planilla, dtype={"rut": str})
     modo_lect = {"etapa", "causa"} <= set(df.columns)     # revision_lectura.xlsx
     modo_nota = "pagina_nota" in df.columns                # revision_nota.xlsx (muestra_nota.py)
-    COL, TECLAS = ("causa", CAUSAS) if modo_lect else ("veredicto", NOTA) if modo_nota else ("veredicto", VEREDICTOS)
+    modo_hall = "que_verificar" in df.columns              # revision_hallazgos.xlsx (muestra_hallazgos.py)
+    COL, TECLAS = (("causa", CAUSAS) if modo_lect else ("veredicto", NOTA) if modo_nota
+                   else ("veredicto", HALLAZGO) if modo_hall else ("veredicto", VEREDICTOS))
     NOTA_COL = "comentario" if modo_nota else "nota"
     cols_txt = (COL, "nota") if modo_lect else ("veredicto", "comentario") if modo_nota else \
         ("veredicto", "doc_con_error", "nota")
@@ -265,6 +269,10 @@ def main():
             print(f"\n[{pos + 1}/{len(casos)}] {r['rut']} {anio}  {r['estrato']} {r['tipo']} "
                   f"{r['estado_raiz']}/{r['linea_raiz']} ({r['columna']})  pag. {r.get('pagina', '?')}")
             print(f"  dif {monto(r.get('dif'))} | fuentes {r.get('fuentes', '')} | hoy: {r.get('ahora', '') or '-'}")
+            if modo_hall:
+                print(f"  verificar: {r.get('que_verificar', '')}")
+                print("  teclas: h hallazgo correcto | e error del PDF | x error del XML | l lectura nuestra | "
+                      "o nada (falso) | n no se")
             print(f"  lineas: {r.get('lineas', '')}")
             ids = sen_04c.get((r["rut"], anio, str(r["columna"]), str(r["estado_raiz"]), str(r["linea_raiz"]),
                                str(r["tipo"])), [])
@@ -377,7 +385,7 @@ def main():
             if k in TECLAS:
                 df.at[i, COL] = TECLAS[k]
                 if not modo_lect and not modo_nota:
-                    df.at[i, "doc_con_error"] = DOC.get(k, "")
+                    df.at[i, "doc_con_error"] = {"error_pdf": "PDF", "error_xml": "XML"}.get(TECLAS[k], "")
                 anterior = df.at[i, NOTA_COL]
                 nota = input(f"  {NOTA_COL} (Enter = {'mantener la anterior' if anterior else 'sin nota'})> ").strip()
                 df.at[i, NOTA_COL] = nota or anterior

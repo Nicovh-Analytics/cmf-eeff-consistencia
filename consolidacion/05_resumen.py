@@ -62,6 +62,22 @@ def main():
     err = cu[cu["tipo"].astype(str).str.startswith("error")]
     fa_err = err[["rut", "anio_doc"]].drop_duplicates()
     out("errores (casos unicos)", len(err), " | ".join(f"{t} {n}" for t, n in err["tipo"].value_counts().items()))
+    # gravedad: primero lo que mueve el activo neto (lo que el participe lee como su cuota); el resto es
+    # clasificacion entre cuentas o subtotales que no lo mueven, y su "alto" mide tamano, no consecuencia
+    if (P / "casos_impacto.csv").exists():
+        ie = pd.read_csv(P / "casos_impacto.csv", dtype={"rut": str})
+        ie = ie[ie["tipo"].astype(str).str.startswith("error")]
+        es_vc = ie["afecta_vc"].astype(str).isin(["True", "true", "1"])
+        vc, ot = ie[es_vc], ie[~es_vc]
+        nv, no = vc["impacto"].value_counts(), ot["impacto"].value_counts()
+        out("errores que mueven el activo neto", len(vc),
+            f"sobre el umbral del tipo de fondo {int(nv.get('alto', 0))} | desde 0,01% {int(nv.get('medio', 0))} | "
+            f"menos {int(nv.get('bajo', 0))}; en {vc[['rut', 'anio_doc']].drop_duplicates().shape[0]} fondo-anio. "
+            f"Umbral: 0,10% money market, 0,25% deuda, 0,50% resto (activo neto del ESF, ECP o resultado del ERI)")
+        out("errores de clasificacion y otras lineas", len(ot),
+            f"no mueven el activo neto (cuenta equivocada, subtotal del EFE, cuenta cruzada); tamano sobre el activo "
+            f"neto: >= 0,6% {int(no.get('alto', 0))} | >= umbral del tipo {int(no.get('medio', 0))} | menos "
+            f"{int(no.get('bajo', 0))}" + (f" | sin base {int(no.get('sin_base', 0))}" if no.get("sin_base") else ""))
     if "subtipo" in err:
         ub = err[err["subtipo"].astype(str) == "ubicacion"]
         out("de ellos, monto en otra linea", len(ub),
@@ -97,13 +113,6 @@ def main():
     if ci.exists():
         im = pd.read_csv(ci, dtype={"rut": str})
         ie = im[im["tipo"].astype(str).str.startswith("error")]
-        n = ie["impacto"].value_counts()
-        vc = ie[ie["afecta_vc"].astype(str).isin(["True", "true", "1"])]
-        out("errores de impacto alto", int(n.get("alto", 0)),
-            f"medio {int(n.get('medio', 0))} | bajo {int(n.get('bajo', 0))} | sin base {int(n.get('sin_base', 0))}; "
-            f"tocan el activo neto {len(vc)} (alto {int((vc['impacto'] == 'alto').sum())}). Alto: |dif| sobre el activo "
-            f"neto >= umbral del tipo de fondo (0,10% money market, 0,25% deuda, 0,50% resto) si toca el activo "
-            f"neto; >= 0,6% si no")
         ev = im[im["tipo"] == "difiere_envio_diario"]
         if len(ev):
             out("EEFF distintos del envio diario (base del valor cuota)", len(ev),

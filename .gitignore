@@ -12,3 +12,4 @@ verificacion/
 .venv/
 *.log
 .pytest_cache/
+ver_*.txt

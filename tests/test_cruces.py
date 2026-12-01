@@ -55,8 +55,9 @@ def test_04c_senales_cruces(tmp_path, monkeypatch):
     pd.DataFrame([dict(rut="X", anio=a, moneda="$$", es_ultimo_envio=True) for a in (2019, 2020, 2021)]
                  ).to_csv(tmp_path / "encabezados.csv", index=False)
     s = c04.senales_cruces()
-    assert s["clase"].tolist() == ["error", "inmaterial", "presentacion", "revisar"]
-    assert s["documento"].tolist() == ["XML", "XML", "PDF", "PDF/XML"]
+    # persistente: error en uno de los dos documentos sin determinar cual (revision de hallazgos 2026-11-30)
+    assert s["clase"].tolist() == ["error", "inmaterial", "error", "revisar"]
+    assert s["documento"].tolist() == ["XML", "XML", "cruce", "PDF/XML"]
 
 
 def test_por_glosa(tmp_path):
@@ -184,3 +185,42 @@ def test_referencia_no_vota_con_las_dos_cifras():
     notas = {("X", 2019): [(m.norm_titulo("OTROS DOCUMENTOS Y CUENTAS POR PAGAR"), "rem 60.468 otros 39.305", 54, 12)]}
     v = m.votar_referencia(c, notas, {c.index[0]: [12]})
     assert v["voto_ref"].tolist() == [""] and v["ref_nota"].tolist() == ["dos_cifras"]
+
+
+def test_testigo_efe():
+    dif = "DiferenciasDeCambioNetasSobreEfectivoYEfectivoEquivalente"
+    c = pd.DataFrame([_fila(estado="ERI", codigo=dif, monto_de="OtrosEri", pdf=167268.0, columna="anterior"),
+                      _fila(anio=2020, estado="ERI", codigo=dif, monto_de="OtrosEri", pdf=354.0)])
+    vx = {("X", 2019, "PeriodoAnterior", "EFE", dif): 167268.0}
+    v = m.votar_efe(c, vx, {})
+    assert v["voto_efe"].tolist() == ["XML", ""] and v["testigos"].iloc[0] == "XML:efe"
+
+
+def test_testigo_signo():
+    c = pd.DataFrame([_fila(estado="EFE", codigo="OtrosGastosDeOperacionPagados", monto_de="OtrosIngresosDeOperacion",
+                            pdf=310820.0, persistente=True),
+                      _fila(anio=2020, estado="EFE", codigo="OtrosGastosDeOperacionPagados",
+                            monto_de="OtrosIngresosDeOperacion", pdf=-310820.0, persistente=True)])
+    v = m.votar_signo(c)
+    assert v["voto_signo"].tolist() == ["PDF", ""] and v["lado"].tolist() == ["PDF", "persistente"]
+    assert v["testigos"].iloc[0] == "PDF:signo"
+
+
+def test_signo_y_lado_en_pagina_ocr():
+    # OCR: el signo no vota (pierde parentesis) y sin nota/referencia/EFE/criterio la celda es lectura nuestra
+    c = pd.DataFrame([_fila(estado="EFE", codigo="OtrosGastosDeOperacionPagados", monto_de="OtrosIngresosDeOperacion",
+                            pdf=310820.0, ocr=True),
+                      _fila(anio=2020, voto_pdf_vecino=True, xml_a=0.0, ocr=True),
+                      _fila(anio=2021, voto_pdf_vecino=True, voto_nota="PDF", ocr=True)])
+    v = m.por_ocr(m.votar_signo(c))
+    assert v["voto_signo"].tolist() == ["", "", ""]
+    assert v["lado"].tolist() == ["lectura_ocr", "lectura_ocr", "PDF"]
+
+
+def test_concepto_sin_cuenta_en_el_xml():
+    # "Liquidacion de instrumentos financieros" (no derivados) no tiene cuenta en el XML: presentacion forzada
+    c = pd.DataFrame([_fila(estado="EFE", codigo="LiquidacionDeInstrumentosFinancierosDerivados",
+                            glosa_pdf="Liquidación de instrumentos financieros", lado="persistente"),
+                      _fila(anio=2020, estado="EFE", codigo="LiquidacionDeInstrumentosFinancierosDerivados",
+                            glosa_pdf="Liquidación de instrumentos derivados", lado="persistente")])
+    assert m.por_sin_cuenta(c)["lado"].tolist() == ["sin_cuenta_xml", "persistente"]

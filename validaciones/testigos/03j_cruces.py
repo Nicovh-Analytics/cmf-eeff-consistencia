@@ -67,7 +67,7 @@ VECINO = {"actual": (1, "PeriodoAnterior"), "anterior": (-1, "PeriodoActual")}
 COLS = ["rut", "anio", "estado", "columna", "codigo", "monto_de", "tipo", "pagina", "ocr", "pdf", "xml_a", "xml_b",
         "fallas_xml", "fallas_pdf", "xml_vecino", "pdf_vecino", "pdf_vecino_b", "voto_identidad", "voto_xml_vecino",
         "voto_pdf_vecino", "voto_nota", "pagina_nota", "persistente", "anios_mismo_cruce", "lado", "testigos",
-        "voto_ref", "ref_nota", "ref_detalle", "voto_criterio"]
+        "voto_ref", "ref_nota", "ref_detalle", "voto_criterio", "voto_efe", "voto_signo", "glosa_pdf"]
 
 
 def cerca(u, v):
@@ -110,9 +110,10 @@ def cruzados(p, x, vx, corridos=frozenset(), totales=frozenset()):
         b = bs.pop()
         filas.append(dict(rut=r.rut, anio=r.anio, estado=r.estado, columna=CTX[r.contexto], codigo=a, monto_de=b,
                           pagina=getattr(r, "pagina", pd.NA), ocr=bool(getattr(r, "ocr", False)), pdf=v,
-                          xml_a=xa, xml_b=vx[(r.rut, r.anio, r.contexto, r.estado, b)]))
+                          xml_a=xa, xml_b=vx[(r.rut, r.anio, r.contexto, r.estado, b)],
+                          glosa_pdf=str(getattr(r, "glosa", "") or "")))
     m = pd.DataFrame(filas, columns=["rut", "anio", "estado", "columna", "codigo", "monto_de", "pagina", "ocr", "pdf",
-                                     "xml_a", "xml_b"])
+                                     "xml_a", "xml_b", "glosa_pdf"])
     if m.empty:
         return m.assign(tipo=pd.Series(dtype=str), anios_mismo_cruce=pd.Series(dtype=int))
     par = set(zip(m["rut"], m["anio"], m["estado"], m["columna"], m["codigo"], m["monto_de"]))
@@ -172,7 +173,7 @@ def votar(m, x, vx, vp):
     c = pd.DataFrame(filas).drop(columns="Index", errors="ignore")
     c["voto_nota"] = ""
     c["pagina_nota"] = ""
-    c["voto_ref"] = c["ref_nota"] = c["ref_detalle"] = c["voto_criterio"] = ""
+    c["voto_ref"] = c["ref_nota"] = c["ref_detalle"] = c["voto_criterio"] = c["voto_efe"] = c["voto_signo"] = ""
     return lado_de(c)[COLS]
 
 
@@ -183,11 +184,13 @@ def lado_de(c):
     cero = pdf_vecino_cero(c)
     vr = c["voto_ref"] if "voto_ref" in c else pd.Series("", index=c.index)
     vc = c["voto_criterio"] if "voto_criterio" in c else pd.Series("", index=c.index)
+    ve = c["voto_efe"] if "voto_efe" in c else pd.Series("", index=c.index)
+    vs = c["voto_signo"] if "voto_signo" in c else pd.Series("", index=c.index)
     gx = ((c["voto_identidad"] == "XML") | c["voto_xml_vecino"] | (vn == "XML") | (vr == "XML") | (vc == "XML")
-          ).groupby(k).transform("any")
-    gn = ((vn == "XML") | (vr == "XML") | (vc == "XML")).groupby(k).transform("any")
+          | (ve == "XML")).groupby(k).transform("any")
+    gn = ((vn == "XML") | (vr == "XML") | (vc == "XML") | (ve == "XML")).groupby(k).transform("any")
     gp = ((c["voto_identidad"] == "PDF") | (c["voto_pdf_vecino"] & ~cero) | (vn == "PDF") | (vr == "PDF")
-          ).groupby(k).transform("any")
+          | (ve == "PDF") | (vs == "PDF")).groupby(k).transform("any")
     gc = (c["voto_pdf_vecino"] & cero).groupby(k).transform("any")
     gs = c["persistente"].groupby(k).transform("any")
     # el PDF vecino con la cuenta a vacia (como el XML de t) frente a la nota de t, que trae la cifra en a: el PDF de
@@ -195,7 +198,7 @@ def lado_de(c):
     # el XML de t es el que no sigue a su PDF
     c["lado"] = ["contradictorio" if a and (b or (z and not n)) else "XML" if a else "PDF" if b or z
                  else "persistente" if s else "sin_testigo" for a, n, b, z, s in zip(gx, gn, gp, gc, gs)]
-    c["testigos"] = testigos(c, k, vn, cero, vr, vc)
+    c["testigos"] = testigos(c, k, vn, cero, vr, vc, ve, vs)
     return c
 
 
@@ -206,18 +209,21 @@ def pdf_vecino_cero(c):
     return c["voto_pdf_vecino"].astype(bool) & (xa.fillna(0).abs() <= TOL)
 
 
-def testigos(c, k, vn, cero=None, vr=None, vc=None):
+def testigos(c, k, vn, cero=None, vr=None, vc=None, ve=None, vs=None):
     """Que testigos votan en la celda, por lado: "XML:identidad+nota PDF:pdf_vecino" (para revisar y para
     separar las celdas que dependen de un solo testigo)."""
     cero = pd.Series(False, index=c.index) if cero is None else cero
     vr = pd.Series("", index=c.index) if vr is None else vr
     vc = pd.Series("", index=c.index) if vc is None else vc
+    ve = pd.Series("", index=c.index) if ve is None else ve
+    vs = pd.Series("", index=c.index) if vs is None else vs
     pv = c["voto_pdf_vecino"].astype(bool)
     t = pd.DataFrame({"XML:identidad": c["voto_identidad"] == "XML", "XML:xml_vecino": c["voto_xml_vecino"].astype(bool),
                       "XML:nota": vn == "XML", "XML:referencia": vr == "XML",
-                      "XML:criterio": vc == "XML", "PDF:identidad": c["voto_identidad"] == "PDF",
+                      "XML:criterio": vc == "XML", "XML:efe": ve == "XML", "PDF:identidad": c["voto_identidad"] == "PDF",
                       "PDF:pdf_vecino": pv & ~cero, "PDF:pdf_vecino_cero": pv & cero, "PDF:nota": vn == "PDF",
-                      "PDF:referencia": vr == "PDF"},
+                      "PDF:referencia": vr == "PDF", "PDF:efe": ve == "PDF",
+                      "PDF:signo": vs == "PDF"},
                      index=c.index)
     t = t.groupby(k).transform("any")
     out = []
@@ -465,6 +471,94 @@ def votar_criterio(c, tipo_fondo):
     return lado_de(c)
 
 
+SALIDA_EFE = ("OtrosGastosDeOperacionPagados", "MontosPagadosASociedadAdministradoraEIntermediarios")
+ENTRADA_EFE = ("OtrosIngresosDeOperacion", "MontosRecibidosDeSociedadAdministradoraEIntermediarios")
+
+
+def votar_signo(c):
+    """Octavo testigo, el signo: en el EFE una cifra positiva (entrada) en una linea de salida ("otros gastos de
+    operacion pagados", "montos pagados a la sociedad administradora") que el XML pone en la entrada equivalente,
+    o negativa en una de entrada que el XML pone en la salida: el PDF imprime la cifra en la linea que no le
+    corresponde -> PDF. Revision de hallazgos (2026-11-30): 5 de 5 ("PDF muestra el monto en positivo en una
+    glosa de pagados")."""
+    if c.empty:
+        return c
+    c = c.copy()
+    # una pagina OCR pierde los parentesis ("(1.889.229)|"): ahi el signo no es testigo
+    ocr = c["ocr"].fillna(False).astype(bool) if "ocr" in c else pd.Series(False, index=c.index)
+    sal = lambda x: str(x) in SALIDA_EFE
+    ent = lambda x: str(x) in ENTRADA_EFE
+    c["voto_signo"] = ["PDF" if e == "EFE" and not o and not pd.isna(v)
+                       and ((sal(a) and v > 0 and ent(b)) or (ent(a) and v < 0 and sal(b)))
+                       else "" for e, a, b, v, o in zip(c["estado"], c["codigo"], c["monto_de"], c["pdf"], ocr)]
+    return lado_de(c)
+
+
+DIF_EFECTIVO = ("DiferenciasDeCambioNetasSobreEfectivoYEfectivoEquivalente",
+                "AjustesPorDiferenciasDeCambioNoRealizadasSobreEfectivoYEfectivoEquivalente")
+
+
+def votar_efe(c, vx, vp, canon=None):
+    """Septimo testigo, el EFE: la diferencia de cambio sobre el efectivo va tambien en el EFE como partida de
+    conciliacion (NIC 7.28). En un cruce del ERI donde una de las dos cuentas es esa diferencia de cambio, si el
+    EFE (del XML o del PDF, misma columna) trae la cifra en su linea de diferencia de cambio, la cifra es
+    diferencia de cambio sobre el efectivo: vota por el lado que la rotula asi. Revision 2026-11-30: un ERI con
+    "Diferencias de cambio netas sobre efectivo" 354 que el XML pone en otros."""
+    if c.empty:
+        return c
+    c = c.copy()
+    canon = canon or {}
+    voto = []
+    for r in c.itertuples():
+        a_dif, b_dif = str(r.codigo) == DIF_EFECTIVO[0], str(r.monto_de) == DIF_EFECTIVO[0]
+        if r.estado != "ERI" or a_dif == b_dif or pd.isna(r.pdf) or abs(r.pdf) <= MIN_MONTO:
+            voto.append("")
+            continue
+        ctx = "PeriodoActual" if r.columna == "actual" else "PeriodoAnterior"
+        efe = [vx.get((r.rut, r.anio, ctx, "EFE", canon.get(k, k))) for k in DIF_EFECTIVO] + \
+              [vp.get((r.rut, r.anio, ctx, "EFE", k)) for k in DIF_EFECTIVO]
+        en_efe = any(v is not None and not pd.isna(v) and cerca(abs(v), abs(r.pdf)) for v in efe)
+        voto.append(("XML" if a_dif else "PDF") if en_efe else "")
+    c["voto_efe"] = voto
+    return lado_de(c)
+
+
+FUERTES = r"nota|referencia|efe|criterio"
+
+# Conceptos del PDF sin cuenta en el XML de la CMF (codigos.csv oficial): el emparejador los lleva a la cuenta mas
+# parecida y el XML los informa, forzado, en otra. "Liquidacion de instrumentos financieros" (no derivados): el
+# modelo del EFE solo tiene "Liquidacion de instrumentos financieros derivados" (revision 2026-11-30: presentacion
+# por fuerza mayor, no error). {codigo del PDF: palabra que la glosa debe traer para ser de esa cuenta}
+SIN_CUENTA_XML = {"LiquidacionDeInstrumentosFinancierosDerivados": "deriv"}
+
+
+def por_sin_cuenta(c):
+    """lado sin_cuenta_xml: la glosa del PDF es un concepto que el modelo del XML no tiene (SIN_CUENTA_XML)."""
+    if c.empty or "glosa_pdf" not in c:
+        return c
+    g = c["glosa_pdf"].fillna("").astype(str).str.lower()
+    hit = pd.Series([a in SIN_CUENTA_XML and SIN_CUENTA_XML[a] not in t and t.strip() != ""
+                     for a, t in zip(c["codigo"], g)], index=c.index)
+    k = [c["rut"], c["anio"], c["estado"], c["columna"]]
+    hit = hit.groupby(k).transform("any") & ~c["lado"].isin(["glosa_contradictoria", "medicion"])
+    c.loc[hit, "lado"] = "sin_cuenta_xml"
+    return c
+
+
+def por_ocr(c):
+    """lado lectura_ocr: celda leida por OCR sin un testigo que no dependa de la lectura (nota, referencia, EFE,
+    criterio). El OCR de paginas escaneadas con bordes pierde glosas ("Intereses y reajustes" leido "ARES") y la
+    cifra huerfana se pega a la glosa vecina: el cruce es de nuestra lectura (revision de
+    hallazgos 2026-11-30)."""
+    if c.empty or "ocr" not in c:
+        return c
+    k = [c["rut"], c["anio"], c["estado"], c["columna"]]
+    ocr = c["ocr"].fillna(False).astype(bool).groupby(k).transform("any")
+    fuerte = c["testigos"].fillna("").astype(str).str.contains(FUERTES).groupby(k).transform("any")
+    c.loc[ocr & ~fuerte & c["lado"].isin(["PDF", "persistente", "sin_testigo", "contradictorio"]), "lado"] = "lectura_ocr"
+    return c
+
+
 def por_medicion(c, ruta=P / "medicion.csv"):
     """lado medicion: cruce costo amortizado / valor razonable del ESF en una columna donde el 03l ve el PDF
     incoherente (ESF a costo amortizado, ERI con cambios en valor razonable) y el XML no: el XML siguio lo que
@@ -531,7 +625,8 @@ def main():
     tf = P / "tipo_fondo.csv"
     tf = pd.read_csv(tf, dtype={"rut": str}) if tf.exists() else pd.DataFrame(columns=["rut", "anio", "tipo"])
     c = votar_criterio(c, {(r, a): int(t) for r, a, t in zip(tf["rut"], tf["anio"], tf["tipo"]) if not pd.isna(t)})
-    c = por_medicion(por_glosa(c))
+    c = votar_signo(votar_efe(c, vx, vp, canon))
+    c = por_sin_cuenta(por_ocr(por_medicion(por_glosa(c))))
     enc = pd.read_csv(P / "encabezados.csv", dtype={"rut": str, "rut_agf": str},
                       usecols=["rut", "anio", "rut_agf", "es_ultimo_envio"])
     c = patron_agf(c, enc)
@@ -564,6 +659,14 @@ def main():
     inc = c[c["ref_nota"].str.startswith("cuenta_b")]
     print(f"  la linea remite a la nota de la otra cuenta (referencia incoherente del PDF): {len(inc)} cuentas en "
           f"{inc[['rut', 'anio']].drop_duplicates().shape[0]} fondo-anio")
+    print("voto del EFE (la diferencia de cambio sobre el efectivo esta tambien en el EFE):",
+          c["voto_efe"].replace("", "-").value_counts().to_dict())
+    print("voto del signo (EFE: entrada en una linea de salida o al reves):",
+          int((c["voto_signo"] == "PDF").sum()), "cuentas")
+    print("celdas OCR sin testigo fuera de la lectura (lado lectura_ocr, no son caso):",
+          int((celdas["lado"] == "lectura_ocr").sum()))
+    print("celdas con un concepto del PDF sin cuenta en el XML (lado sin_cuenta_xml):",
+          int((celdas["lado"] == "sin_cuenta_xml").sum()))
     print("voto del criterio (fondo tipo 1, el PDF a costo amortizado y el XML a valor razonable):",
           int((c["voto_criterio"] == "XML").sum()), "cuentas")
     rec = celdas[(celdas["lado"] == "XML") & celdas["testigos"].str.contains("pdf_vecino_cero")]

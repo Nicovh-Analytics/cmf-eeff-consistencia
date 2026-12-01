@@ -56,19 +56,21 @@ def main():
     con_pdf = set(zip(base.loc[base["pdf"].notna(), "rut"], base.loc[base["pdf"].notna(), "anio"]))
     enc = pd.read_csv(P / "encabezados.csv", dtype={"rut": str}, usecols=["rut", "anio", "es_ultimo_envio"])
     con_xml = set(zip(enc["rut"], enc["anio"]))
+    # OCR por estado: pagina_ocr es booleana ("False" no vacio contaba como OCR y todo caia en ocr)
+    verdad = lambda s: s.astype(str).str.strip().str.lower().isin(["true", "1", "1.0"])
     est = pd.read_csv(P / "estructura_efe.csv", dtype={"rut": str}, usecols=["rut", "anio", "pagina_ocr"])
-    ocr = set(zip(*[est.loc[est["pagina_ocr"].notna() & (est["pagina_ocr"].astype(str) != ""), k]
-                    for k in ("rut", "anio")]))
+    ocr_ef = set(zip(*[est.loc[verdad(est["pagina_ocr"]), k] for k in ("rut", "anio")]))
     ecp = pd.read_csv(P / "ecp_bloques.csv", dtype={"rut": str})
-    if "ocr" in ecp:
-        ocr |= set(zip(*[ecp.loc[ecp["ocr"].astype(str).str.lower() == "true", k] for k in ("rut", "anio")]))
+    ocr_ecp = (set(zip(*[ecp.loc[verdad(ecp["ocr"]) & (ecp["columna"] == "actual"), k] for k in ("rut", "anio")]))
+               if "ocr" in ecp else set())
+    print(f"fondo-anio con paginas OCR: ESF/ERI/EFE {len(ocr_ef)}; ECP {len(ocr_ecp)}")
     fa = t[["rut", "anio"]].drop_duplicates()
     texto = {(r, a): chars_texto(r, a) for r, a in zip(fa["rut"], fa["anio"])}
 
     def causa_lectura(r):
         if r["documento"] == "no":
             return "documento"
-        if (r["rut"], r["anio"]) in ocr:
+        if (r["rut"], r["anio"]) in (ocr_ecp if r["estado"] == "ECP" else ocr_ef):
             return "ocr"
         if texto.get((r["rut"], r["anio"]), 0) < MIN_TEXTO:
             return "sin_texto"

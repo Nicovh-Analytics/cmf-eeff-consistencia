@@ -152,6 +152,17 @@ def es_transicion(filas):
     return any(RE_TRANSICION.search(norm(g)) for g, *_ in filas[:MAX_FILAS_TITULO + 5])
 
 
+# Cuadro de vencimientos de la nota de riesgo de liquidez (NIIF 7.39): repite las lineas del pasivo del ESF con
+# sus cifras por tramo ("Menos de 7 dias | 7 dias a 1 mes | 1-12 meses | Mas de 12 meses | Sin vencimiento
+# estipulado"), a veces un bloque por fecha. Leido como ESF, cruza cuentas que no son (un fondo de 2011: el
+# activo neto de los participes como total pasivo).
+RE_VENCIMIENTOS = re.compile(r"menosde7dias|sinvencimiento|vencimientoestipulado|masde12meses")
+
+
+def es_cuadro_vencimientos(filas):
+    return any(RE_VENCIMIENTOS.search(norm(g)) for g, *_ in filas[:MAX_FILAS_TITULO + 15])
+
+
 def paginas_lector(paginas_estados, n_paginas=None):
     """Paginas que lee el lector: las del 03 mas los huecos entre ellas y una antes y una
     despues. El 03 ubica paginas por CONTENIDO (>= N cifras del XML) y pierde las que calzan
@@ -205,7 +216,7 @@ def leer_estados(coords, paginas, base=None):
         por_contenido = anclas_fuertes(filas, cuenta=cuenta)
         rotulo = None                         # titulo impreso cuando el contenido es de otro estado
         indice = len(titulos) >= 3            # indice o informe del auditor: nombra 3+ estados
-        if es_transicion(filas):              # nota de transicion a NIIF: no cambia el estado vigente
+        if es_transicion(filas) or es_cuadro_vencimientos(filas):   # notas: no cambian el estado vigente
             continue
         if base is not None and p not in base and (indice or not (any(
                 e and titulo(g) for (g, *_), e in list(zip(filas, encab))[:MAX_FILAS_TITULO])

@@ -65,7 +65,7 @@ FORMATO = {"rotulo_otra_cuenta": "glosa_otra_cuenta", "monto_desalineado": "ubic
            "monto_desalineado_columna": "ubicacion/monto_desalineado_columna", "monto_sin_glosa": "monto_sin_glosa",
            "pagina_repetida": "pagina_repetida", "glosa_contradictoria": "inconsistencia_presentacion"}
 PLANTILLA = ("rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta|pagina_repetida|monto_sin_glosa|"
-             "cruce/pdf|cruce/persistente|inconsistencia|medicion|ajuste_mercado")
+             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado")
 
 
 def tipo_plantilla(forma):
@@ -73,6 +73,7 @@ def tipo_plantilla(forma):
     return ("medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
             "glosa_cuenta" if "glosa_otra" in f else "sin_glosa" if "sin_glosa" in f else
             "repetida" if "repetida" in f else "cruce_pdf" if "cruce/pdf" in f else
+            "sin_cuenta_xml" if "sin_cuenta_xml" in f else
             "cruce_persistente" if "cruce/persistente" in f else "glosa")
 
 
@@ -441,12 +442,30 @@ def senales_cruces():
     clase = pd.Series("revisar", index=c.index)
     clase[xml] = "error"
     clase[xml & (c["dif"].abs() <= umbral)] = "inmaterial"
-    clase[c["lado"].isin(["PDF", "persistente", "glosa_contradictoria", "medicion"])] = "presentacion"
+    clase[c["lado"].isin(["PDF", "persistente", "glosa_contradictoria", "medicion", "sin_cuenta_xml"])] = "presentacion"
     forma = "cruce/" + c["lado"].map({"XML": "xml", "PDF": "pdf", "persistente": "persistente",
-                                      "glosa_contradictoria": "inconsistencia"}).fillna("revisar")
+                                      "glosa_contradictoria": "inconsistencia",
+                                      "sin_cuenta_xml": "sin_cuenta_xml"}).fillna("revisar")
     forma[c["lado"] == "medicion"] = "medicion/cruce"          # va al caso del 03l del fondo-anio
     doc = c["lado"].map({"XML": "XML", "PDF": "PDF", "persistente": "PDF", "glosa_contradictoria": "PDF",
-                         "medicion": "PDF"}).fillna("PDF/XML")
+                         "medicion": "PDF", "lectura_ocr": "PDF", "sin_cuenta_xml": "PDF"}).fillna("PDF/XML")
+    ocr = c["lado"] == "lectura_ocr"                   # pagina OCR sin testigo fuera de la lectura: no es caso
+    clase[ocr] = "lectura"
+    forma[ocr] = "cruce/lectura_ocr"
+    # Revision de hallazgos (2026-11-30): una cifra en una linea que no le corresponde es error, no presentacion.
+    #  - lado PDF con un testigo fuerte (signo, nota, referencia, EFE): error del PDF de ubicacion. Con solo el
+    #    PDF vecino (el testigo debil) sigue como cruce_pdf hasta remuestrear.
+    #  - persistente (sin testigo de lado): error en uno de los dos documentos, sin determinar cual (11 de 12
+    #    en la muestra: 6 del PDF, 5 del XML) -> error_cruce.
+    tst = c["testigos"].fillna("").astype(str) if "testigos" in c else pd.Series("", index=c.index)
+    fuerte = (c["lado"] == "PDF") & tst.str.contains(r"PDF:[a-z_+]*(?:signo|nota|referencia|efe)")
+    clase[fuerte] = "error"
+    forma[fuerte] = "ubicacion/cruce"
+    pers = c["lado"] == "persistente"
+    clase[pers] = "error"
+    clase[pers & (c["dif"].abs() <= umbral)] = "inmaterial"
+    forma[pers] = "cruce/error_persistente"        # no es plantilla: un caso por celda
+    doc[pers] = "cruce"
     f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
     print(f"03j: cruces por lado {c.drop_duplicates(['rut', 'anio', 'estado', 'columna'])['lado'].value_counts().to_dict()}"
           f"; del XML materiales {int((clase == 'error').sum())}, inmateriales {int((clase == 'inmaterial').sum())}")
@@ -690,7 +709,8 @@ def agrupar(t):
         prim = t[m07].groupby(["rut", "anio_doc", "columna"])["caso_id"].transform("min")
         t.loc[m07, "caso_id"] = prim
     # 03j: una cuenta cruzada en el XML rompe tambien sus identidades (07) con otras dif: un caso por celda
-    x03j = t[(t["fuente"] == "03j") & (t["clase"] == "error") & t["caso_id"].notna()]
+    # (solo los del XML: los del PDF con testigo fuerte y los error_cruce son su propio caso)
+    x03j = t[(t["fuente"] == "03j") & (t["clase"] == "error") & (t["documento"] == "XML") & t["caso_id"].notna()]
     for (rut, anio, col), g in x03j.groupby(["rut", "anio_doc", "columna"]):
         # solo errores: una reclasificacion u otro hallazgo de la misma columna es otro caso
         mismo = t[(t["rut"] == rut) & (t["anio_doc"] == anio) & (t["columna"] == col) & t["caso_id"].notna()
@@ -765,6 +785,7 @@ def tipificar(t):
                     if "medicion" in f or "ajuste_mercado" in f else
                     "inconsistencia_presentacion" if "inconsistencia" in f else
                     "cruce_pdf" if "cruce/pdf" in f else "cruce_persistente" if "cruce/persistente" in f else
+                    "sin_cuenta_xml" if "sin_cuenta_xml" in f else
                     "glosa" if "glosa" in f else
                     "agregacion_xml" if "agregacion" in f else
                     "reexpresion" if "reexpresion" in f else "criterio" if "criterio" in f else "reclasificacion")

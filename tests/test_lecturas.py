@@ -33,3 +33,10 @@ def test_signo_impreso_no_se_corrige():
     ])
     r = lecturas.dos_lecturas(h).set_index("subtotal").loc["operacion"]
     assert not r["cuadra_pos"] and not r["cuadra_cod"]
+
+
+def test_cuadro_de_vencimientos_no_es_estado():
+    from comun.lector import es_cuadro_vencimientos
+    filas = [("Menosde 7días 1-12 Másde vencimiento", None, None, ""), ("Rescatesporpagar", 0, 0, "")]
+    assert es_cuadro_vencimientos(filas)
+    assert not es_cuadro_vencimientos([("Pasivos financieros a valor razonable", 10, 5, "")])

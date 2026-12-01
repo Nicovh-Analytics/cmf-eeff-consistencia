@@ -82,3 +82,12 @@ def test_nota_1_antes_del_rotulo_en_la_misma_pagina():
             "Nota 3 Criterios Contables\nTexto de los criterios contables del fondo mutuo.\n")
     n = m.partir([pag1, pag2])
     assert [x[0] for x in n] == [1, 2, 3]
+
+
+def test_cadena_que_parte_en_la_nota_2():
+    cuerpo = ("NOTAS A LOS ESTADOS FINANCIEROS\nNota 2 Bases de Preparacion\nTexto de las bases de preparacion.\n"
+              "Nota 3 Criterios Contables\nTexto de los criterios contables del fondo mutuo.\n"
+              "Nota4 Cambios Contables\nNo hubo cambios contables en el ejercicio.\n")
+    assert [x[0] for x in m.partir([cuerpo])] == [2, 3, 4]
+    # sin "Nota" delante, un 2 suelto no abre la cadena
+    assert m.partir(["NOTAS A LOS ESTADOS FINANCIEROS\n2. Algo\ntexto\n3. Otro\ntexto\n4. Mas\ntexto\n"]) == []

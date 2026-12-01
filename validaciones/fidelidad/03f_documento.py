@@ -102,7 +102,7 @@ def sin_estados(l):
     cr = cr[cr["pdf"].notna()].drop(columns="pdf")
     d = cr[[(r, a) not in con for r, a in zip(cr["rut"], cr["anio"])]]
     n = l.groupby(["rut", "anio"]).size().rename("renglones").reset_index()
-    ocr = est.assign(o=est["pagina_ocr"].notna() & (est["pagina_ocr"].astype(str) != "")) \
+    ocr = est.assign(o=verdad(est["pagina_ocr"])) \
              .groupby(["rut", "anio"])["o"].any().rename("ocr").reset_index()
     d = d.merge(n, on=["rut", "anio"], how="left").merge(ocr, on=["rut", "anio"], how="left")
     return d.assign(renglones=d["renglones"].fillna(0).astype(int))
