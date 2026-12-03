@@ -169,6 +169,21 @@ def main():
     evalua = (t[pel] != "no_evaluable")
     posibles = pd.Series(len(pel), index=t.index).where(t.index.get_level_values("estado") != "ECP", len(pel) - 2)
     t["cobertura"] = (evalua.sum(axis=1) / posibles).clip(upper=1).round(3)
+    # cobertura de lo aplicable: sin PDF del anio siguiente no hay comparativo y sin XML del anio siguiente no
+    # hay continuidad (ultimo anio, fondo que se liquida). Esa celda se analizo igual; esos peldanos no le
+    # aplican y salen del denominador (cobertura.py: causa "estructural", 2,99 puntos).
+    con_pdf = set(zip(base["rut"], base["anio"]))
+    ex = leer("encabezados.csv", usecols=["rut", "anio"])
+    con_xml = set(zip(ex["rut"], ex["anio"]))
+    idx = t.index.to_frame(index=False)
+    sin_comp = pd.Series([(r, a + 1) not in con_pdf and e != "ECP" for r, a, e in
+                          zip(idx["rut"], idx["anio"], idx["estado"])], index=t.index)
+    sin_cont = pd.Series([(r, a + 1) not in con_xml for r, a in zip(idx["rut"], idx["anio"])], index=t.index)
+    aplica = evalua.copy()
+    aplica.loc[sin_comp, "comparativo"] = False
+    aplica.loc[sin_cont, "continuidad"] = False
+    posibles_ap = posibles - sin_comp.astype(int) - sin_cont.astype(int)
+    t["cobertura_aplicable"] = (aplica.sum(axis=1) / posibles_ap.where(posibles_ap > 0)).clip(upper=1).round(3)
     # senales de lectura en la celda (cualquier etapa, columna actual del documento de ese anio)
     sa = leer("casos_unicos_senales.csv", usecols=["rut", "anio_doc", "columna", "estado", "clase"])
     sa = sa[(sa["clase"] == "lectura") & (sa["columna"] == "actual")].rename(columns={"anio_doc": "anio"})

@@ -1277,4 +1277,16 @@ Perdida de cobertura (6,1 puntos): estructural 2,99 (sin anio siguiente), depend
 
 **Clase.** Hallazgo de presentacion (`referencia_nota`, un caso por fondo-anio): no cambia ninguna cifra. Hallazgos 1.035 -> 1.114; fondo-anio con error o hallazgo 28,3% -> 29,3%; errores sin cambio (864).
 
-**No resuelve.** Cuentas que citan su nota en unos anios y en otros no (NIC 1.113, omision de la referencia); el XML contra el PDF en todas las lineas (aca solo en las erradas); `NumUltimaNotaInformada` contra la ultima nota partida.
+**No resuelve.** Cuentas que citan su nota en unos anios y en otros no (NIC 1.113, omision de la referencia); el XML contra el PDF en todas las lineas (aca solo en las erradas); `NumUltimaNotaInformada` contra la ultima nota partida..
+
+### D-CU31. Cobertura: lectura dudosa confirmada por el XML y peldanos que aplican (2026-12-02)
+
+**Diagnostico (herramientas/diag_cobertura_detalle.py).** De los 1,12 puntos de cobertura perdidos por "depende", 0,98 eran el comparativo del 03e (PDF de t contra la columna anterior del PDF de t+1): 1.064 celdas donde todas las lineas quedaban en "lectura" porque una de las dos cifras se leyo por OCR o se ubico solo por su glosa. Concentrado en las administradoras y anios con PDF escaneados (cuatro administradoras, sobre todo 2011-2012 y 2017-2018): cada PDF con OCR dejaba sin comparativo su anio y el anterior. Las celdas del ECP "sin texto" (51 fondo-anio): 42 ya habian pasado por el pase --ecp del 03o y el 03d no encuentra el bloque en el OCR; las otras 9 no ganaron bloque con el pase. Quedan como estan.
+
+**Regla (03e).** Una lectura dudosa igual a su XML esta confirmada: la duda era que la cifra se hubiera leido mal y el XML la desmiente. Las dudosas que difieren de su XML siguen como lectura (no se generan errores por OCR). Confirmadas: 3.032 de 3.131 (PDF t) y 2.190 de 2.263 (PDF t+1).
+
+**Efecto.** Cobertura media 93,9% -> 94,8% ("depende" 1,12 -> 0,24 puntos). Errores 864 -> 866 (2 error_PDF del comparativo; uno mueve el activo neto: 127 -> 128). Reexpresiones 88 -> 106 (los dos PDF coinciden con su XML y el XML de t+1 cambio la cifra de t). Hallazgos 1.114 -> 1.131.
+
+**Cobertura de lo que aplica (04d, 05).** Sin PDF del anio siguiente no hay comparativo; sin XML del anio siguiente no hay continuidad (ultimo anio de la serie, fondo que se liquida). Esa celda se analizo con los demas peldanos; esos dos no le aplican y salen del denominador (revision 2026-12-02: "no es que no sea parte de la cobertura, es que no forma parte del analisis comparativo"). cobertura_aplicable: 97,8%. La cobertura de siempre (94,8%) se mantiene para comparar con versiones anteriores.
+
+**Lo que falta (2,2 puntos de lo aplicable).** ECP sin verificar 0,94 (0,77 por plantilla: columnas por serie), PDF que no es del fondo-periodo 0,45, OCR 0,35, peldanos que dependen de otro estado o anio 0,24, ECP escaneado sin OCR util 0,21.

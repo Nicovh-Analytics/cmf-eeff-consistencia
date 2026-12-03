@@ -53,7 +53,10 @@ def main():
     # cobertura (escalera del 04d)
     pe = pd.read_csv(P / "perfil_estado.csv", dtype={"rut": str})
     ev = verdad(pe["evaluable"]) if "evaluable" in pe else pd.Series(True, index=pe.index)
-    out("celdas fondo-anio x estado", len(pe), f"evaluables {ev.mean():.1%}; cobertura media {pe['cobertura'].mean():.1%}")
+    ap = (f"; de los peldanos que aplican {pe['cobertura_aplicable'].mean():.1%} (sin anio siguiente no hay "
+          f"comparativo ni continuidad)") if "cobertura_aplicable" in pe else ""
+    out("celdas fondo-anio x estado", len(pe), f"evaluables {ev.mean():.1%}; cobertura media {pe['cobertura'].mean():.1%}"
+        + ap)
     if "limpia" in pe:
         out("celdas evaluables limpias", f"{verdad(pe.loc[ev, 'limpia']).mean():.1%}", "sin error en ningun peldano")
 
