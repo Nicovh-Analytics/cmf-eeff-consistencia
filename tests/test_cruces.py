@@ -144,6 +144,7 @@ def test_lado_medicion(tmp_path):
 
 def test_referencia_de_nota():
     assert m.numeros_ref("6-8") == [6, 7, 8] and m.numeros_ref("8- 13") == [8, 13] and m.numeros_ref("10") == [10]
+    assert m.numeros_ref("1,6") == [16] and m.numeros_ref("2,0") == [20] and m.numeros_ref("6, 11") == [6, 11]
     # fila: glosa | nota "6-8" | 100.773.794 | 105.380.935 (palabras: texto, x0, x1, y)
     pag = {"ancho": 600, "palabras": [("Activos", 40, 80, 100), ("financieros", 82, 140, 100), ("6-8", 330, 345, 100),
                                       ("100.773.794", 420, 480, 100), ("105.380.935", 500, 560, 100),
@@ -224,3 +225,13 @@ def test_concepto_sin_cuenta_en_el_xml():
                       _fila(anio=2020, estado="EFE", codigo="LiquidacionDeInstrumentosFinancierosDerivados",
                             glosa_pdf="Liquidación de instrumentos derivados", lado="persistente")])
     assert m.por_sin_cuenta(c)["lado"].tolist() == ["sin_cuenta_xml", "persistente"]
+
+
+def test_referencia_con_digitos_separados():
+    # "1" y "0" pegados (gap < 1.5) son la nota 10; "6," y "8" con espacio son dos notas
+    pag = {"ancho": 600, "palabras": [("Efectivo", 50, 120, 100), ("1", 300, 304, 100), ("0", 304.5, 309, 100),
+                                       ("184.430", 400, 440, 100),
+                                       ("Otros", 50, 80, 120), ("6,", 300, 306, 120), ("8", 310, 314, 120),
+                                       ("2.000", 400, 430, 120)]}
+    assert m.ref_de_linea(pag, 184430) == [10]
+    assert m.ref_de_linea(pag, 2000) == [6, 8]

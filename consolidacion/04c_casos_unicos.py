@@ -65,12 +65,12 @@ FORMATO = {"rotulo_otra_cuenta": "glosa_otra_cuenta", "monto_desalineado": "ubic
            "monto_desalineado_columna": "ubicacion/monto_desalineado_columna", "monto_sin_glosa": "monto_sin_glosa",
            "pagina_repetida": "pagina_repetida", "glosa_contradictoria": "inconsistencia_presentacion"}
 PLANTILLA = ("rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta|pagina_repetida|monto_sin_glosa|"
-             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990")
+             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990|referencia_nota")
 
 
 def tipo_plantilla(forma):
     f = str(forma)
-    return ("circular1990" if "circular1990" in f else
+    return ("circular1990" if "circular1990" in f else "referencia_nota" if "referencia_nota" in f else
             "medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
             "glosa_cuenta" if "glosa_otra" in f else "sin_glosa" if "sin_glosa" in f else
             "repetida" if "repetida" in f else "cruce_pdf" if "cruce/pdf" in f else
@@ -526,9 +526,31 @@ def senales_circular1990():
                          "clase": err.map({True: "error", False: "presentacion"}),
                          "forma": ("nota_tir/" + d["clase"]).where(err, "circular1990/" + d["clase"]),
                          "detalle": [f"nota {n}: TIR de compra {f(a)}, mercado {f(b)}, diferencia impresa {f(c)}; "
-                                     f"desviacion {x:.3f}%" for n, a, b, c, x in
-                                     zip(d["nota"], d["tir"], d["mercado"], d["dif"], d["desv_pct"].fillna(0))],
+                                     f"desviacion {x:.3f}%" + ("; mercado copiado del anio anterior" if cp is True
+                                                               or str(cp).lower() == "true" else "")
+                                     for n, a, b, c, x, cp in
+                                     zip(d["nota"], d["tir"], d["mercado"], d["dif"], d["desv_pct"].fillna(0),
+                                         d.get("mercado_copiado", pd.Series(False, index=d.index)))],
                          "pagina": pd.NA})
+
+
+def senales_referencias():
+    """03r: la linea del ESF/ERI remite a una nota de otra cuenta y la cifra esta en la nota de la cuenta
+    (NIC 1.113). Hallazgo de presentacion, un caso por fondo-anio (es la plantilla)."""
+    ruta = P / "referencias.csv"
+    if not ruta.exists():
+        print("(sin referencias.csv: correr el 03r)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str, "nota_xml": str})
+    d = d[d["clase"] == "referencia_errada"]
+    print(f"03r: referencias a la nota equivocada {len(d)} lineas en {d[['rut', 'anio']].drop_duplicates().shape[0]} "
+          f"fondo-anio")
+    return pd.DataFrame({"fuente": "03r", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": "actual", "estado": d["estado"], "linea": d["codigo"], "nivel": "linea",
+                         "dif": 0.0, "clase": "presentacion", "forma": "referencia_nota/PDF",
+                         "detalle": [f"cita la nota {r} ({t}); la cifra esta en la nota {b}"
+                                     for r, t, b in zip(d["refs"], d["titulos"], d["nota_con_cifra"])],
+                         "pagina": d["pagina"]})
 
 
 def senales():
@@ -671,6 +693,7 @@ def senales():
     s.append(senales_cruces())
     s.append(senales_medicion())
     s.append(senales_circular1990())
+    s.append(senales_referencias())
     s.append(senales_04())
     t = pd.concat(s, ignore_index=True)
     t = t.reindex(columns=COLS + ["grupo"])
@@ -814,6 +837,7 @@ def tipificar(t):
                     "cruce_pdf" if "cruce/pdf" in f else "cruce_persistente" if "cruce/persistente" in f else
                     "sin_cuenta_xml" if "sin_cuenta_xml" in f else
                     "nota_tir_metodo" if "circular1990/metodo" in f else
+                    "referencia_nota" if "referencia_nota" in f else
                     "desviacion_circular1990" if "circular1990" in f else
                     "glosa" if "glosa" in f else
                     "agregacion_xml" if "agregacion" in f else

@@ -337,7 +337,12 @@ RE_TOK_REF = re.compile(r"^\(?\d{1,2}\)?[,;]?$|^[-–y,]$|^\(?\d{1,2}\s*[-–]\s
 
 
 def numeros_ref(texto):
-    """'6-8' -> [6, 7, 8]; '8- 13' -> [8, 13]; '10' -> [10]; '6 y 11' -> [6, 11]."""
+    """'6-8' -> [6, 7, 8]; '8- 13' -> [8, 13]; '10' -> [10]; '6 y 11' -> [6, 11]; '1,6' -> [16].
+
+    Dos digitos sueltos pegados por una coma ('1,6', '2,0') son el numero de dos cifras partido por el
+    lector, o la subnota '12.1' leida a medias: revision 2026-12-01, 8 de 8 eran las notas 11, 12, 16 y 20."""
+    if re.fullmatch(r"\s*\(?\d[,.]\d\)?\s*", texto):
+        return [int(re.sub(r"\D", "", texto))]
     ns = [int(x) for x in re.findall(r"\d{1,2}", texto)]
     if len(ns) == 2 and re.search(r"\d\s*[-–]\s*\d", texto) and 0 < ns[1] - ns[0] <= 3:
         return list(range(ns[0], ns[1] + 1))
@@ -359,7 +364,12 @@ def ref_de_linea(pagina, monto):
         toks = sorted([o for o in fila if pagina.get("ancho", 600) * 0.35 < o[1] < borde - 5
                        and RE_TOK_REF.match(str(o[0]).strip())], key=lambda o: o[1])
         if toks:
-            return numeros_ref(" ".join(str(o[0]) for o in toks))
+            # digitos de un mismo numero vienen como palabras separadas ("1" "0", "1," "5"): se pegan si casi no
+            # hay espacio entre ellas (revision 2026-12-01: "1,0", "1,5", "2,0" eran las notas 10, 15 y 20)
+            txt = str(toks[0][0])
+            for a_, b_ in zip(toks, toks[1:]):
+                txt += ("" if b_[1] - a_[2] < 1.5 else " ") + str(b_[0])
+            return numeros_ref(txt)
     return []
 
 

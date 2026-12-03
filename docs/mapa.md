@@ -103,7 +103,7 @@ Todo lo que está entre `/ /` vive en `CMF_HOME` (fuera del repo): `archivos/`, 
 | casos de regresión (por etapa: 03b, 03c, 03d, 07, 07r) | `verificacion/casos_conocidos.csv` | no |
 | evidencia de revisión manual | planillas `.xlsx` en `verificacion/` | no |
 | scripts de muestras | `verificacion/muestra_*.py` | no |
-| herramientas de diagnóstico y revisión | `herramientas/` (`diag_coords`, `diag_ecp`, `diag_ecp_confiable`, `cobertura`, `revisar`, `muestra_04`) | sí |
+| herramientas de diagnóstico y revisión | `herramientas/` (`diag_coords`, `diag_ecp`, `diag_ecp_confiable`, `diag_tir`, `diag_notas_cara`, `cobertura`, `revisar`, `muestra_04`) | sí |
 
 ## Rutina de cierre
 

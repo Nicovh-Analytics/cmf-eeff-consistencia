@@ -1260,3 +1260,21 @@ Perdida de cobertura (6,1 puntos): estructural 2,99 (sin anio siguiente), depend
 **Efecto.** Errores 840 -> 864 (error_PDF 417 -> 441); fondo-anio con error 14,1% -> 14,5%; hallazgos 1.028 -> 1.035. No mueven el activo neto (linea nota_circular1990). Los 24 entran al estrato error_PDF de la precision sin estar en sus muestras; 3 revisados a mano, 3 confirmados.
 
 **No resuelve.** La tabla por instrumento (limite de 0,6% / 0,8%) y la tabla NIIF 7.25 "valor libro / valor razonable" no se leen; tampoco cual de las dos notas de una tabla invertida esta mal rotulada.
+
+### D-CU30. La nota que cita cada linea del ESF y del ERI (2026-12-02)
+
+**Por que.** NIC 1.113: cada partida de los estados se referencia con su informacion en las notas. El estado imprime el numero en la columna "Nota N°"; el XML lo trae en el atributo `Nota` de cada cuenta y declara `NumUltimaNotaInformada` (ficha tecnica FMIFR, Circular 1.997). No hay numeracion fija de notas: la Circular remite a un modelo ilustrativo de la SVS como guia. El 03j ya leia la referencia, solo en las cuentas cruzadas y como testigo.
+
+**Diagnostico (herramientas/diag_notas_cara.py).** 74.820 lineas del ESF y ERI (columna actual, >= 1.000) en 4.245 fondo-anio con notas partidas; 28.300 (38%) citan nota. Primera vuelta: 3.710 "otra cuenta" eran el mapeo de titulos del 03j (hecho para distinguir dos cuentas cruzadas: "cambios netos en valor razonable" cita, bien, la nota de activos financieros a valor razonable). Con la cifra como prueba (la nota citada trae la cifra: ok, sea cual sea su titulo): 23.597 ok (83%); 2.443 citan un numero que no esta entre las notas partidas (03n incompleto en cuatro administradoras); 2.115 citan una nota de la cuenta que no trae la cifra en su texto (tabla fuera del texto, nota sin total: lectura).
+
+**Revision del diagnostico (30 casos, 2026-12-01).** Referencias a la nota vecina con el titulo de la cuenta: 11 de 11 lectura (la cifra estaba en la nota citada; la particion dejo la tabla en la nota siguiente). Referencias a una nota de otra cuenta: 11 hallazgos; 8 eran el lector: digitos de un numero de nota como palabras separadas ("1,6", "1,0", "2,0" eran las notas 16, 10 y 20).
+
+**Regla (03r).** referencia_errada: la nota citada tiene el titulo de otra cuenta, no trae la cifra, y la cifra esta en una nota con el titulo de la cuenta. Lector (03j ref_de_linea): los digitos separados por menos de 1,5 pt se pegan. Resultado: 145 lineas en 79 fondo-anio; 54 lineas de 2012 (varios fondos de una administradora en 2012: una plantilla con una nota agregada sin actualizar los numeros que citan los estados).
+
+**El XML.** De las 128 referencias erradas con nota en el XML, 108 citan el mismo numero equivocado que el PDF (la referencia se arma una vez y se copia a los dos documentos) y 20 la nota correcta.
+
+**Precision (muestra fuera de la revision del diagnostico, 15 casos, un fondo-anio cada uno).** XML igual al PDF: 8 de 10; las 2 restantes, notas mal partidas ("Medicion de valor razonable" como titulo de la nota del efectivo). XML con la nota correcta: 5 de 5 (el PDF esta mal, no la lectura). Total 13 de 15 (87%).
+
+**Clase.** Hallazgo de presentacion (`referencia_nota`, un caso por fondo-anio): no cambia ninguna cifra. Hallazgos 1.035 -> 1.114; fondo-anio con error o hallazgo 28,3% -> 29,3%; errores sin cambio (864).
+
+**No resuelve.** Cuentas que citan su nota en unos anios y en otros no (NIC 1.113, omision de la referencia); el XML contra el PDF en todas las lineas (aca solo en las erradas); `NumUltimaNotaInformada` contra la ultima nota partida.

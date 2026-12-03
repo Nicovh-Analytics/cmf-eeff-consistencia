@@ -13,6 +13,7 @@ financieros a costo amortizado") se mide:
 
 Clases (revision 2026-12-01):
   ok             desviacion <= 0,1% y la resta cuadra
+  (mercado_copiado: la columna de mercado es la de la tabla del anio anterior; dato, no clase)
   desviacion     0,1% < desviacion <= MAX_PLAUSIBLE: la nota revela una desviacion sobre el limite sin
                  ajustar (hallazgo normativo; el ajuste puede haberse hecho despues del cierre)
   incoherente    desviacion > MAX_PLAUSIBLE: con duracion <= 90 dias el precio se mueve ~0,25% por punto de
@@ -149,6 +150,14 @@ def main():
     # sobre 0,1% con el ESF en la columna de mercado: el fondo ajusto la cartera a mercado (lo que pide la norma)
     d.loc[(d["clase"] == "desviacion") & (d["esf_igual"] == "mercado"), "clase"] = "ajustada"
     d = d.drop(columns=["lo", "hi"])
+    # columna de mercado copiada de la tabla del anio anterior (revision 2026-12-01: un fondo de 2015 traia en
+    # "mercado" las cifras de mercado de 2014, con un % que no corresponde y el texto "no existio desviacion")
+    # (el anio anterior: la columna comparativa del mismo PDF, o la tabla actual del PDF del anio anterior)
+    prev = {}
+    for r, a, m_, c in zip(d["rut"], d["anio"], d["mercado"], d["columna"]):
+        prev.setdefault((r, a - 1 if c == "anterior" else a), []).append(m_)
+    d["mercado_copiado"] = [c == "actual" and not igual(m_, t) and any(igual(m_, x) for x in prev.get((r, a - 1), []))
+                            for r, a, m_, t, c in zip(d["rut"], d["anio"], d["mercado"], d["tir"], d["columna"])]
     d.to_csv(P / "circular1990.csv", index=False, encoding="utf-8-sig")
 
     u = d[~d["repetida"]]
@@ -171,6 +180,8 @@ def main():
               .groupby("a")["clase"].value_counts().unstack(fill_value=0).to_string())
     except (OSError, KeyError, ValueError):
         pass
+    print("\ncolumna de mercado igual a la del anio anterior:", int(u["mercado_copiado"].sum()),
+          u[u["mercado_copiado"]]["clase"].value_counts().to_dict())
     for c in ("incoherente", "invertida", "aritmetica", "metodo", "desviacion", "ajustada"):
         x = u[u["clase"] == c]
         if len(x):
