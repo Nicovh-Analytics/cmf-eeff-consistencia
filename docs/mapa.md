@@ -63,7 +63,7 @@ flowchart TB
     E06 --> FIC[/fichas Excel/]
 ```
 
-Todo lo que está entre `/ /` vive en `CMF_HOME` (fuera del repo): `archivos/`, `texto_pdf/`, `coords_pdf/` y `procesado/`.
+Todo lo que está entre `/ /` vive en `CMF_HOME` (fuera del repo): `archivos/`, `texto_pdf/`, `texto_notas/`, `texto_notas_ocr/`, `coords_pdf/` y `procesado/`.
 
 ## Módulos compartidos
 
@@ -72,7 +72,7 @@ Todo lo que está entre `/ /` vive en `CMF_HOME` (fuera del repo): `archivos/`, 
 | `config.py` | rutas (`CMF_HOME`, `RAIZ`), materialidad por moneda, `casos_conocidos(etapa)` | todos |
 | `comun/lector_espacial.py` | reconstruye líneas (glosa, actual, anterior) desde coordenadas; une la caché del 03a con la del OCR; reconoce el balance de apertura de 2011 | 03b, 03c, herramientas |
 | `comun/lector_multicolumna.py` | lee estados con N columnas (ECP: una por serie + Total), corta bloques por período | 03d |
-| `comun/ocr.py` | rasteriza y pasa Tesseract | 03a_ocr |
+| `comun/ocr.py` | rasteriza y pasa Tesseract | 03a_ocr, 03n_ocr |
 | `comun/secciones.py` | asigna ESF/ERI/ECP/EFE a cada código del XML según su orden (anclas) | 07, 06 |
 | `03b_estructura.py` | además de ser etapa, entrega `SUBTOTALES`, `norm` y `TOL` | 03c, revisar |
 
@@ -103,7 +103,7 @@ Todo lo que está entre `/ /` vive en `CMF_HOME` (fuera del repo): `archivos/`, 
 | casos de regresión (por etapa: 03b, 03c, 03d, 07, 07r) | `verificacion/casos_conocidos.csv` | no |
 | evidencia de revisión manual | planillas `.xlsx` en `verificacion/` | no |
 | scripts de muestras | `verificacion/muestra_*.py` | no |
-| herramientas de diagnóstico y revisión | `herramientas/` (`diag_coords`, `diag_ecp`, `diag_ecp_confiable`, `diag_tir`, `diag_notas_cara`, `cobertura`, `revisar`, `muestra_04`) | sí |
+| herramientas de diagnóstico y revisión | `herramientas/` (`diag_coords`, `diag_ecp`, `diag_ecp_confiable`, `diag_tir`, `diag_notas_cara`, `diag_pdf_danados`, `cobertura`, `revisar`, `muestra_04`) | sí |
 
 ## Rutina de cierre
 

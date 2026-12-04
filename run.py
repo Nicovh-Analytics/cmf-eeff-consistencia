@@ -24,6 +24,7 @@ ETAPAS = [
 ("02",  "extraccion/02_parser.py",                     "XML -> tablas en procesado/",                    True,  []),
 ("07",  "validaciones/continuidad/07_continuidad.py",  "XML: continuidad e identidades oficiales",       True,  []),
 ("03",  "validaciones/fidelidad/03_cruce_PDF.py",      "cruce XML vs PDF (texto)",                       True,  []),
+("03m", "extraccion/03n_ocr.py",                       "OCR del texto de PDF escaneados, para las notas",  True,  []),
 ("03n", "extraccion/03n_notas.py",                     "notas: texto completo y una fila por nota",      True,  []),
 ("03k", "extraccion/03k_tipo_fondo.py",                "tipo de fondo (1-8) desde la Nota 1 del PDF",    True,  []),
 ("03a", "validaciones/fidelidad/03a_coordenadas.py",   "coordenadas del PDF",                            True,  []),

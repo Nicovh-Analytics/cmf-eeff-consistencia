@@ -42,6 +42,8 @@ P = CMF_HOME / "procesado"
 DIR_ARCHIVOS = CMF_HOME / "archivos"
 DIR_TEXTO = CMF_HOME / "texto_pdf"
 DIR_NOTAS = CMF_HOME / "texto_notas"
+DIR_OCR = CMF_HOME / "texto_notas_ocr"      # 03n_ocr: PDF escaneados sin capa de texto
+MIN_CARACTERES = 500
 DESDE = 25                      # el 03 cachea las paginas 0..24
 MAX_PAGINAS = 120
 RE_TS = re.compile(r"_(\d{8}_\d{6})_")
@@ -97,12 +99,34 @@ def extraer(pdf_str: str) -> str:
     return "error" if out["error"] else "ok"
 
 
-def paginas(pdf: Path):
-    """Todas las paginas en texto: las 25 del cache del 03 y las del cache de notas."""
+# el OCR lee el punto del encabezado como coma: "9, ACTIVOS FINANCIEROS A COSTO AMORTIZADO"
+RE_COMA_OCR = re.compile(r"^([ \t]*\d{1,2}),[ \t]+(?=[A-ZÁÉÍÓÚÑ]{3})", re.M)
+
+
+def de_ocr(pdf: Path):
+    """Paginas leidas por el 03n_ocr, o None si el PDF no tiene cache OCR."""
+    o = DIR_OCR / pdf.relative_to(DIR_ARCHIVOS).with_suffix(".json")
+    if not o.exists():
+        return None
+    return [RE_COMA_OCR.sub(r"\1. ", t) for t in json.loads(o.read_text(encoding="utf-8")).get("paginas", [])] or None
+
+
+def leer(pdf: Path, ocr=True):
+    """(paginas, es_ocr). Todas las paginas en texto: las 25 del cache del 03 y las del cache de notas. Si
+    casi no hay texto (PDF escaneado) y el 03n_ocr lo leyo, las paginas del OCR."""
     ini = DIR_TEXTO / pdf.relative_to(DIR_ARCHIVOS).with_suffix(".json")
     a = json.loads(ini.read_text(encoding="utf-8")).get("paginas", []) if ini.exists() else []
     b = json.loads(destino(pdf).read_text(encoding="utf-8")).get("paginas", []) if destino(pdf).exists() else []
-    return list(a) + list(b)
+    texto = list(a) + list(b)
+    if ocr and sum(len(t.strip()) for t in texto) < MIN_CARACTERES:
+        o = de_ocr(pdf)
+        if o:
+            return o, True
+    return texto, False
+
+
+def paginas(pdf: Path, ocr=True):
+    return leer(pdf, ocr)[0]
 
 
 def mayusculas(t):
@@ -289,13 +313,14 @@ def main():
         if pdf is None:
             continue
         diag = {}
-        partes = partir(paginas(pdf), diag=diag)
+        pags, ocr = leer(pdf)
+        partes = partir(pags, diag=diag)
         if not partes:
             k = ("sin 'Notas a los estados financieros', " if diag.get("sin_inicio") else "") + diag.get("motivo", "?")
             motivos[k] = motivos.get(k, 0) + 1
             sin_partir.append((rut, anio))
         for n, titulo, pag, txt in partes:
-            filas.append(dict(rut=rut, anio=anio, n=n, titulo=titulo, pagina=pag, caracteres=len(txt)))
+            filas.append(dict(rut=rut, anio=anio, n=n, titulo=titulo, pagina=pag, caracteres=len(txt), ocr=ocr))
             textos.append(dict(rut=rut, anio=anio, n=n, texto=txt))
     d = pd.DataFrame(filas)
     d.to_csv(P / "notas.csv", index=False, encoding="utf-8-sig")
@@ -306,6 +331,8 @@ def main():
     print(f"\nfondo-anio con notas partidas: {len(fa)} de {len(pdfs)}; notas por fondo-anio: "
           f"mediana {d.groupby(['rut', 'anio']).size().median():.0f}")
     print("sin partir, por motivo:", dict(sorted(motivos.items(), key=lambda x: -x[1])))
+    if "ocr" in d and d["ocr"].any():
+        print(f"  de ellos por OCR (03n_ocr): {len(d[d['ocr']][['rut', 'anio']].drop_duplicates())} fondo-anio")
     if sin_partir and "rut_agf" in enc:
         from config import nombres_agf
         nom = nombres_agf()

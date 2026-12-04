@@ -20,9 +20,14 @@ se escribio con esa muestra: su precision fuera de ella esta por medir.
 La nota del XML (atributo Nota de la cuenta, ficha tecnica FMIFR) se guarda como dato: si dice la nota que si
 trae la cifra, el XML esta bien referenciado y el PDF no.
 
+OCR (revision 2026-12-04, notas de PDF escaneados por el 03n_ocr): si la pagina del estado o las notas se
+leyeron por OCR, un digito perdido cambia la nota citada ("17" leido "1") o el numero de una nota. La
+referencia errada solo queda si el XML cita el mismo numero que se leyo en el PDF (la lectura confirmada por
+el otro documento, como en el 03e); si no, clase lectura_ocr, no se marca.
+
 Lee:     hechos del PDF y del XML (motor/hechos), notas (03n), coordenadas (03a), cruce_resumen.csv
 Escribe: referencias.csv (una fila por linea con referencia: rut, anio, estado, codigo, valor, pagina, refs,
-         clase, titulos, nota_con_cifra, nota_xml)
+         clase, titulos, nota_con_cifra, nota_xml, ocr)
 """
 import importlib.util
 import re
@@ -101,6 +106,9 @@ def main():
     nota_xml = {(r, a, c): str(n) for r, a, c, n in zip(x["rut"], x["anio"], x["codigo"], x["nota"])}
     res = pd.read_csv(P / "cruce_resumen.csv", dtype={"rut": str}, usecols=["rut", "anio", "pdf"])
     pdfs = {(r, int(a)): f for r, a, f in zip(res["rut"], res["anio"], res["pdf"]) if isinstance(f, str)}
+    n03 = pd.read_csv(P / "notas.csv", dtype={"rut": str})
+    o = n03[n03["ocr"].astype(bool)] if "ocr" in n03 else n03.iloc[0:0]
+    notas_ocr = set(zip(o["rut"], o["anio"]))           # notas leidas por el 03n_ocr
     filas, lineas = [], 0
     for (rut, anio), g in p.groupby(["rut", "anio"]):
         nombre = pdfs.get((rut, int(anio)))
@@ -109,15 +117,20 @@ def main():
             continue
         lineas += len(g)
         for r in g.itertuples():
-            ns = j.ref_de_linea(co["paginas"].get(str(int(r.pagina))), r.valor)
+            pg = co["paginas"].get(str(int(r.pagina)))
+            ns = j.ref_de_linea(pg, r.valor)
             if not ns:
                 continue
             clase, tit, buena = clasificar(r.codigo, r.valor, ns, notas[(rut, anio)])
+            nx = nota_xml.get((rut, anio, r.codigo), "")
+            ocr = bool(pg and pg.get("origen") == "ocr") or (rut, anio) in notas_ocr
+            if clase == "referencia_errada" and ocr and nx != ",".join(map(str, ns)):
+                clase = "lectura_ocr"
             filas.append(dict(rut=rut, anio=anio, estado=r.estado, codigo=r.codigo, valor=r.valor,
                               pagina=int(r.pagina), refs=",".join(map(str, ns)), clase=clase, titulos=tit,
-                              nota_con_cifra=buena, nota_xml=nota_xml.get((rut, anio, r.codigo), "")))
+                              nota_con_cifra=buena, nota_xml=nx, ocr=ocr))
     d = pd.DataFrame(filas, columns=["rut", "anio", "estado", "codigo", "valor", "pagina", "refs", "clase", "titulos",
-                                     "nota_con_cifra", "nota_xml"])
+                                     "nota_con_cifra", "nota_xml", "ocr"])
     d.to_csv(P / "referencias.csv", index=False, encoding="utf-8-sig")
     print(f"lineas ESF/ERI (actual, >= {j.MIN_NOTA:,}) en fondo-anio con notas: {lineas}; citan nota: {len(d)} "
           f"({len(d) / max(lineas, 1):.0%})")
@@ -125,6 +138,7 @@ def main():
     e = d[d["clase"] == "referencia_errada"]
     print(f"referencias erradas: {len(e)} lineas en {e[['rut', 'anio']].drop_duplicates().shape[0]} fondo-anio; "
           f"por anio {e.groupby('anio').size().to_dict()}")
+    print(f"  de ellas con OCR (pagina del estado o notas), confirmadas por el XML: {int(e['ocr'].sum())}")
     xn = e[e["nota_xml"] != ""]
     if len(xn):
         acierta = [str(n) == str(b).split(":")[0] for n, b in zip(xn["nota_xml"], xn["nota_con_cifra"])]

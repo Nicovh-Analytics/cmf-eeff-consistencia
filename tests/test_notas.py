@@ -111,3 +111,13 @@ def test_numero_de_pagina_delante_del_numero_de_nota():
     m.cabezas(cuerpo, 0, True, traza)
     assert [n for n, _, mot in traza if mot == "ok"] == list(range(1, 12))
     assert [n for n, _, mot in traza if mot == "continuacion"] == [8, 8]
+
+
+def test_ocr_coma_por_punto_en_el_encabezado():
+    pags = ["NOTAS A LOS ESTADOS FINANCIEROS\n1. INFORMACION GENERAL\nEl fondo es un fondo mutuo con texto.\n"
+            "2. CRITERIOS CONTABLES\nTexto de los criterios contables del fondo mutuo.\n"
+            "3, CAMBIOS CONTABLES\nNo hubo cambios contables en el ejercicio.\n"
+            "Se invierte en 4, 5 y 6 instrumentos.\n"]
+    pags = [m.RE_COMA_OCR.sub(r"\1. ", x) for x in pags]
+    assert [x[0] for x in m.partir(pags)] == [1, 2, 3]
+    assert "en 4, 5 y 6" in pags[0]
