@@ -39,6 +39,7 @@ ETAPAS = [
 ("03l", "validaciones/formato/03l_medicion.py",         "medicion: cambios en VR en el ERI sin VR en el ESF", True, []),
 ("03q", "validaciones/formato/03q_circular1990.py",     "nota Circular 1990: TIR de compra vs mercado",   True,  []),
 ("03r", "validaciones/formato/03r_referencias.py",      "la nota que cita cada linea (NIC 1.113)",        True,  []),
+("03s", "validaciones/formato/03s_cuotas_estadistica.py", "cuotas y estadistica de las notas contra el ESF", True,  []),
 ("03i", "validaciones/testigos/03i_testigo_cmf.py",     "testigo CMF: patrimonio por fondo y serie",       True,  []),
 ("03j", "validaciones/testigos/03j_cruces.py",          "cruces de montos entre cuentas: PDF o XML",       True,  []),
 ("04",  "consolidacion/04_candidatos.py",              "candidatos PDF vs XML (espejo)",                 True,  []),

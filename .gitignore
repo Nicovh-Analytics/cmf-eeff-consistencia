@@ -13,3 +13,4 @@ verificacion/
 *.log
 .pytest_cache/
 ver_*.txt
+diag_*.txt
