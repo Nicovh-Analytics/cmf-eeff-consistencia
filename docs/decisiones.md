@@ -1306,3 +1306,22 @@ Perdida de cobertura (6,1 puntos): estructural 2,99 (sin anio siguiente), depend
 **Efecto.** Errores 866 -> 872 (error_PDF 443 -> 447, error_XML 296 -> 299, error_cruce 104 -> 103: mas notas como testigo); referencias erradas 145 -> 163 lineas, 79 -> 86 fondo-anio; hallazgos 1.131 -> 1.138; con error o hallazgo 29,4% -> 29,6%; cobertura 94,8% -> 94,9%. Precision sin cambio (los casos nuevos no estan en las muestras).
 
 **No resuelve.** 97 fondo-anio sin notas partidas (formatos que el 03n no reconoce); el OCR de notas no gira paginas apaisadas (no hace falta para los encabezados); paginas giradas en PDF con texto no tienen manejo especial en el 03a (no medido).
+
+### D-CU33. Lineas que omiten su nota (NIC 1.113) y presentacion menor (2026-12-04)
+
+**Por que.** La NIC 1.113 pide que cada partida de los estados remita a la informacion relacionada en las notas. El 03r ya veia la nota equivocada (D-CU30); faltaba la linea que deja de citar su nota.
+
+**Regla (03r).** Una linea del ESF/ERI omite su nota si: se encontro su fila en la pagina; otra linea de la misma pagina si cita nota (hay columna de notas); la misma cuenta cita su nota el anio anterior o el siguiente; y ese anio existe una nota con el titulo de la cuenta. Cuenta como hallazgo solo si ademas el XML tampoco cita nota para la cuenta, la pagina y las notas no son OCR, la linea no es un total y no hay un numero de nota a un renglon del monto en un renglon sin montos propios (ref_cercana).
+
+**Revision (40 casos, dos muestras).**
+- Primera (20): cuando el XML tampoco cita, 12 de 12 omisiones reales; cuando el XML si cita, 5 de 8 eran lectura nuestra (nota con letra "10a", "11(a)", "(12a)"; glosa en dos renglones con el monto desalineado). Los 5 del total de gastos eran omisiones, pero citar la nota en el total o en cada gasto es eleccion de la plantilla: los totales se excluyen.
+- Segunda (20, solo las que cuentan): glosa larga 10 de 12, resto 7 de 7, 1 sin decidir ("19" entre dos glosas que cita a ambas: un fondo). Los 3 dudosos tenian el numero de nota fuera del renglon del monto: ref_cercana los descarta sin asignar la referencia (un intento previo de buscar la nota en los renglones de arriba, parches 128-129, le robaba la nota a la linea vecina con "-": referencias erradas 163 -> 384; revertido).
+- Precision de las que cuentan, sin totales: 24 de 26 (92%).
+
+**Lector.** El numero de nota con letra se lee como la nota ("10a" -> 10): lineas que citan nota 38% -> 40%; referencias erradas 163 -> 181 (95 fondo-anio), errores 872 -> 874 (el 03j con mas testigos de referencia).
+
+**Activo neto atribuible.** Se mantiene: es la partida propia del fondo (NIC 32, pasivo de los participes), no un total de lineas; su nota de cuotas en circulacion revela su composicion por serie y los mismos fondos la citan otros anios.
+
+**Presentacion menor (05).** 596 lineas en 454 fondo-anio (10,1%). Es forma sin cifra en juego: en el titular moveria "con error o hallazgo" de 29,8% a 36%. Va en su propia linea del resumen y en por_tipo con clase menor, fuera del titular.
+
+**No resuelve.** Las 251 lineas en que el XML cita nota y el PDF no (5 de 8 eran lectura); la glosa en varios renglones como referencia (solo descarta omisiones); 102 lineas OCR.

@@ -18,6 +18,7 @@ import pandas as pd
 from config import CMF_HOME
 
 P = CMF_HOME / "procesado"
+MENOR = {"referencia_omitida"}      # presentacion menor: fuera del titular
 MIN_EVALUABLES_AGF = 200        # bajo esto la tasa de una AGF no se distingue de la global
 
 
@@ -122,16 +123,25 @@ def main():
                 f"desde 0,01% del activo neto: {int(ev['impacto'].isin(['alto', 'medio']).sum())}; "
                 f"sobre el umbral del tipo: {int((ev['impacto'] == 'alto').sum())}")
     out("errores por estado", "", " | ".join(f"{e} {n}" for e, n in err["estado_raiz"].value_counts().items()))
-    hall = cu.loc[~cu.index.isin(err.index)]
+    # presentacion menor (revision 2026-12-04): la linea que omite su nota (NIC 1.113) es un defecto de forma sin
+    # cifra en juego; con 481 fondo-anio moveria el titular de 29,6% a 36%. Va en su propia linea y fuera del
+    # "con error o hallazgo"
+    menor = cu["tipo"].isin(MENOR) & ~cu.index.isin(err.index)
+    hall = cu.loc[~cu.index.isin(err.index) & ~menor]
     fa_hall = hall[["rut", "anio_doc"]].drop_duplicates()
-    fa_alguno = cu[["rut", "anio_doc"]].drop_duplicates()
+    fa_alguno = cu.loc[~menor, ["rut", "anio_doc"]].drop_duplicates()
     out("otros hallazgos (no error)", len(hall),
         " | ".join(f"{t} {n}" for t, n in hall["tipo"].value_counts().head(6).items()))
     out("fondo-anio con al menos un hallazgo (no error)", len(fa_hall),
         f"{len(fa_hall) / len(con_pdf):.1%} de los que tienen XML y PDF; con error o hallazgo: {len(fa_alguno)} "
         f"({len(fa_alguno) / len(con_pdf):.1%})")
+    me = cu.loc[menor]
+    if len(me):
+        out("presentacion menor: linea que omite su nota", len(me),
+            f"NIC 1.113: la cuenta cita su nota otro anio y este no (el XML tampoco), con la nota en el PDF; "
+            f"{me[['rut', 'anio_doc']].drop_duplicates().shape[0]} fondo-anio; fuera del 'con error o hallazgo'")
     # por tipo: casos (totales) y fondo-anio con al menos uno (unicos), sobre los fondo-anio con XML y PDF
-    pt = (cu.assign(clase=np.where(cu.index.isin(err.index), "error", "hallazgo"),
+    pt = (cu.assign(clase=np.where(cu.index.isin(err.index), "error", np.where(menor, "menor", "hallazgo")),
                     fa=cu["rut"] + "_" + cu["anio_doc"].astype(str))
             .groupby(["clase", "tipo"]).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique"))
             .reset_index().sort_values(["clase", "casos"], ascending=[True, False]))

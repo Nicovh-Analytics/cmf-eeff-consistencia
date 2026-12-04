@@ -333,7 +333,10 @@ def cargar_notas(claves):
 
 
 # ---- referencia de nota: el numero que el propio estado imprime junto a la linea ("Nota N°") ----
-RE_TOK_REF = re.compile(r"^\(?\d{1,2}\)?[,;]?$|^[-–y,]$|^\(?\d{1,2}\s*[-–]\s*\d{1,2}\)?$|^\d{1,2}[-–]$")
+# "10a", "11(a)", "(12a)": la nota con su letra de subnota (revision 2026-12-04: 3 de 8 lineas que "no citaban"
+# su nota la citaban asi)
+RE_TOK_REF = re.compile(r"^\(?\d{1,2}\)?[,;]?$|^[-–y,]$|^\(?\d{1,2}\s*[-–]\s*\d{1,2}\)?$|^\d{1,2}[-–]$"
+                        r"|^\(?\d{1,2}\s?\(?[a-z]\)?\)?[,;]?$")
 
 
 def numeros_ref(texto):

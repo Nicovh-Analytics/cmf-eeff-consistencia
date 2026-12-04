@@ -65,12 +65,13 @@ FORMATO = {"rotulo_otra_cuenta": "glosa_otra_cuenta", "monto_desalineado": "ubic
            "monto_desalineado_columna": "ubicacion/monto_desalineado_columna", "monto_sin_glosa": "monto_sin_glosa",
            "pagina_repetida": "pagina_repetida", "glosa_contradictoria": "inconsistencia_presentacion"}
 PLANTILLA = ("rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta|pagina_repetida|monto_sin_glosa|"
-             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990|referencia_nota")
+             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990|referencia_nota|referencia_omitida")
 
 
 def tipo_plantilla(forma):
     f = str(forma)
     return ("circular1990" if "circular1990" in f else "referencia_nota" if "referencia_nota" in f else
+            "referencia_omitida" if "referencia_omitida" in f else
             "medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
             "glosa_cuenta" if "glosa_otra" in f else "sin_glosa" if "sin_glosa" in f else
             "repetida" if "repetida" in f else "cruce_pdf" if "cruce/pdf" in f else
@@ -553,6 +554,25 @@ def senales_referencias():
                          "pagina": d["pagina"]})
 
 
+def senales_omisiones():
+    """03r: la linea del ESF/ERI no cita nota, la cita el anio anterior o el siguiente, la nota de la cuenta existe
+    y el XML tampoco la cita (NIC 1.113). Hallazgo de presentacion, un caso por fondo-anio."""
+    ruta = P / "referencias_omitidas.csv"
+    if not ruta.exists():
+        print("(sin referencias_omitidas.csv: correr el 03r)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str, "nota_xml": str, "nota_cuenta": str})
+    d = d[d["cuenta"].astype(bool)] if "cuenta" in d else d.iloc[0:0]
+    print(f"03r: lineas que omiten su nota {len(d)} en {d[['rut', 'anio']].drop_duplicates().shape[0]} fondo-anio")
+    vecino = ["anterior" if a else "siguiente" for a in d["cita_antes"].astype(bool)]
+    return pd.DataFrame({"fuente": "03r", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": "actual", "estado": d["estado"], "linea": d["codigo"], "nivel": "linea",
+                         "dif": 0.0, "clase": "presentacion", "forma": "referencia_omitida/PDF",
+                         "detalle": [f"no cita nota; la nota de la cuenta es la {n}; el anio {v} si la cita"
+                                     for n, v in zip(d["nota_cuenta"], vecino)],
+                         "pagina": d["pagina"]})
+
+
 def senales():
     s = []
     # 03b: subtotal que no suma (PDF)
@@ -694,6 +714,7 @@ def senales():
     s.append(senales_medicion())
     s.append(senales_circular1990())
     s.append(senales_referencias())
+    s.append(senales_omisiones())
     s.append(senales_04())
     t = pd.concat(s, ignore_index=True)
     t = t.reindex(columns=COLS + ["grupo"])
@@ -838,6 +859,7 @@ def tipificar(t):
                     "sin_cuenta_xml" if "sin_cuenta_xml" in f else
                     "nota_tir_metodo" if "circular1990/metodo" in f else
                     "referencia_nota" if "referencia_nota" in f else
+                    "referencia_omitida" if "referencia_omitida" in f else
                     "desviacion_circular1990" if "circular1990" in f else
                     "glosa" if "glosa" in f else
                     "agregacion_xml" if "agregacion" in f else
