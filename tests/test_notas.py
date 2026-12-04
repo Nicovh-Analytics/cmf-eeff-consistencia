@@ -91,3 +91,23 @@ def test_cadena_que_parte_en_la_nota_2():
     assert [x[0] for x in m.partir([cuerpo])] == [2, 3, 4]
     # sin "Nota" delante, un 2 suelto no abre la cadena
     assert m.partir(["NOTAS A LOS ESTADOS FINANCIEROS\n2. Algo\ntexto\n3. Otro\ntexto\n4. Mas\ntexto\n"]) == []
+
+
+def test_numero_de_pagina_delante_del_numero_de_nota():
+    # BICE: "35 (8) Activos..." y sus continuaciones en paginas 36 y 37; el (9) largo sin coma es titulo
+    cuerpo = ("NOTAS A LOS ESTADOS FINANCIEROS\n" + "".join(f"({i}) {t}\nTexto largo de la nota del fondo mutuo con varias palabras.\n" for i, t in
+                      enumerate(["Informacion general", "Bases de preparacion", "Criterios contables",
+                                 "Cambios contables", "Gestion de riesgo"], 1)) +
+              "(6) Politica de inversion\nTexto de la politica de inversion.\n"
+              "(7) Riesgos\nTexto de la administracion de riesgos del fondo mutuo.\n"
+              "35 (8) Activos financieros a valor razonable con efecto en resultados\nCartera 1.234.\n"
+              "36 (8) Activos financieros a valor razonable con efecto en resultados, continuacion\nmas.\n"
+              "37 (8) Activos financieros a valor razonable con efecto en resultados, continuacion\nmas.\n"
+              "(9) Activos financieros a valor razonable con efecto en resultados entregados en garantia\nNo hay.\n"
+              "(10) Cuentas por cobrar\nNo hay saldos que informar.\n"
+              "49 (11) Garantia constituida por la Sociedad Administradora en beneficio del Fondo (Articulo 12°\n"
+              "Texto de la garantia del fondo.\n")
+    traza = []
+    m.cabezas(cuerpo, 0, True, traza)
+    assert [n for n, _, mot in traza if mot == "ok"] == list(range(1, 12))
+    assert [n for n, _, mot in traza if mot == "continuacion"] == [8, 8]

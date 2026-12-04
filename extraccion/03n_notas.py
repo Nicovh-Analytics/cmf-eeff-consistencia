@@ -138,13 +138,16 @@ def cabezas(texto, ini, oracion=True, traza=None):
         titulo = m.group(2).strip()
         con_nota = bool(RE_CON_NOTA.match(m.group(0)))
         sep = texto[m.end(1):m.start(2)]
-        if clave(titulo) in repetidos:
-            anota(n, m, "encabezado de pagina")
-            continue
         # "26 NOTA 21 INFORMACION ESTADISTICA (CONTINUACION)" o "45 (7) Activos financieros...": el primer numero
         # es el de la pagina
         interior = re.match(r"nota\s*(?:n[°º.o]\s*)?(\d{1,2})\b\s*[-.:)–—]?\s*(.*)", titulo, re.I)
         parentesis = re.match(r"\((\d{1,2})\)\s*(\S.*)", titulo)
+        # el mismo texto tras numeros de pagina distintos es encabezado de pagina, salvo que traiga dentro su
+        # numero de nota: "35 (8) Activos financieros..." y "36 (8) ..., continuacion" son la nota 8 y su
+        # continuacion (revision 2026-12-03: la nota se perdia y la cadena se cortaba en la 7)
+        if clave(titulo) in repetidos and not (interior or parentesis):
+            anota(n, m, "encabezado de pagina")
+            continue
         if interior:
             n, titulo, con_nota = int(interior.group(1)), interior.group(2).strip(), True
         elif parentesis:
@@ -167,7 +170,11 @@ def cabezas(texto, ini, oracion=True, traza=None):
         if not con_nota and not re.match(r"[A-ZÁÉÍÓÚÑ(]", titulo):
             anota(n, m, "empieza en minuscula")
             continue
-        if oracion and not con_nota and mayusculas(titulo) < 0.6 and ("," in titulo or len(titulo) > 70):
+        # "(9) Activos financieros ... entregados en garantia" (83 caracteres, sin coma) es un titulo: con el numero
+        # entre parentesis al comienzo de la linea solo la coma la vuelve oracion
+        en_parentesis = bool(parentesis) or (sep.strip().startswith(")") and re.match(r"\s*\(", m.group(0)))
+        larga = len(titulo) > 70 and not en_parentesis
+        if oracion and not con_nota and mayusculas(titulo) < 0.6 and ("," in titulo or larga):
             anota(n, m, "oracion")
             continue                                             # una oracion, no un titulo
         anota(n, m, "ok")
