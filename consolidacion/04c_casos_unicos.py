@@ -65,13 +65,14 @@ FORMATO = {"rotulo_otra_cuenta": "glosa_otra_cuenta", "monto_desalineado": "ubic
            "monto_desalineado_columna": "ubicacion/monto_desalineado_columna", "monto_sin_glosa": "monto_sin_glosa",
            "pagina_repetida": "pagina_repetida", "glosa_contradictoria": "inconsistencia_presentacion"}
 PLANTILLA = ("rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta|pagina_repetida|monto_sin_glosa|"
-             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990|referencia_nota|referencia_omitida")
+             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990|referencia_nota|referencia_omitida|nota_cuotas|borrador")
 
 
 def tipo_plantilla(forma):
     f = str(forma)
     return ("circular1990" if "circular1990" in f else "referencia_nota" if "referencia_nota" in f else
             "referencia_omitida" if "referencia_omitida" in f else
+            "nota_cuotas" if "nota_cuotas" in f else "borrador" if "borrador" in f else
             "medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
             "glosa_cuenta" if "glosa_otra" in f else "sin_glosa" if "sin_glosa" in f else
             "repetida" if "repetida" in f else "cruce_pdf" if "cruce/pdf" in f else
@@ -573,6 +574,47 @@ def senales_omisiones():
                          "pagina": d["pagina"]})
 
 
+def senales_cuotas():
+    """03s (D-CU34): nota de cuotas en circulacion (estado ESF, linea nota_cuotas, como la nota de la Circular 1990:
+    un error dentro de la nota no mueve el activo neto; el 04f no la cuenta en afecta_vc).
+    - aritmetica no_cuadra: valor cuota x cuotas no da el monto impreso de la serie (sobre 0,1%, o digitos
+      traspuestos / un digito de cualquier tamano): error de la nota (error_PDF). Revision: 5 de 6.
+    - series no_cuadra con la misma serie en la nota y en el XML: la nota no da el cierre del ECP por serie.
+      Hallazgo hasta remuestrear (4 de 8 antes de corregir el lector).
+    La estadistica (total de activos de diciembre) queda fuera hasta revisar una muestra."""
+    ruta = P / "cuotas_estadistica.csv"
+    if not ruta.exists():
+        print("(sin cuotas_estadistica.csv: correr el 03s)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    ar = d[(d["chequeo"] == "cuotas_aritmetica") & (d["clase"] == "no_cuadra")]
+    ms = d["misma_serie"].fillna(False).astype(bool) if "misma_serie" in d else False
+    se = d[(d["chequeo"] == "cuotas_series") & (d["clase"] == "no_cuadra") & ms]
+    print(f"03s: nota de cuotas que no cuadra consigo misma {len(ar)}; serie de la nota distinta del ECP {len(se)}")
+    fila = lambda x, clase, forma: pd.DataFrame({
+        "fuente": "03s", "rut": x["rut"], "anio_doc": x["anio"], "documento": "PDF", "columna": "actual",
+        "estado": "ESF", "linea": "nota_cuotas", "nivel": "linea", "dif": 0.0, "clase": clase,
+        "forma": forma, "detalle": x["detalle"].astype(str), "pagina": pd.NA})
+    return pd.concat([fila(ar, "error", "nota_cuotas/aritmetica"),
+                      fila(se, "presentacion", "nota_cuotas/serie")], ignore_index=True)
+
+
+def senales_borrador():
+    """03t (D-CU34): PDF publicado con marca de agua (BORRADOR) en todas sus paginas. Hallazgo de documento."""
+    ruta = P / "marca_agua.csv"
+    if not ruta.exists():
+        print("(sin marca_agua.csv: correr el 03t)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    d = d[d["marca"] == True]                                     # noqa: E712
+    print(f"03t: PDF publicado con marca de agua {len(d)}")
+    return pd.DataFrame({"fuente": "03t", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": "actual", "estado": "todos", "linea": "documento_borrador", "nivel": "linea",
+                         "dif": 0.0, "clase": "presentacion", "forma": "documento_borrador/PDF",
+                         "detalle": [f"marca de agua vectorial de {n} letras en todas las paginas" for n in d["letras"]],
+                         "pagina": 1})
+
+
 def senales():
     s = []
     # 03b: subtotal que no suma (PDF)
@@ -715,6 +757,8 @@ def senales():
     s.append(senales_circular1990())
     s.append(senales_referencias())
     s.append(senales_omisiones())
+    s.append(senales_cuotas())
+    s.append(senales_borrador())
     s.append(senales_04())
     t = pd.concat(s, ignore_index=True)
     t = t.reindex(columns=COLS + ["grupo"])
@@ -860,6 +904,8 @@ def tipificar(t):
                     "nota_tir_metodo" if "circular1990/metodo" in f else
                     "referencia_nota" if "referencia_nota" in f else
                     "referencia_omitida" if "referencia_omitida" in f else
+                    "nota_cuotas_serie" if "nota_cuotas/serie" in f else
+                    "documento_borrador" if "borrador" in f else
                     "desviacion_circular1990" if "circular1990" in f else
                     "glosa" if "glosa" in f else
                     "agregacion_xml" if "agregacion" in f else
