@@ -1339,7 +1339,7 @@ Perdida de cobertura (6,1 puntos): estructural 2,99 (sin anio siguiente), depend
 
 **Que reporta la columna "Total de activos".** El valor cuota y la remuneracion se calculan sobre el activo neto, pero en los fondo-anio donde TA y AN se distinguen (difieren mas de 0,05%: 2.898 de 3.846 que calzan) la cifra es el total activo en 2.795 (96%) y el activo neto en 100. La ficha tecnica del XML (Circular 1997) dice que Total Activos no se informa por serie; no se pudo leer el texto de la circular sobre la nota. Queda como dato, no como hallazgo.
 
-**Revision.** Muestra de 20 (antes de los ajustes del lector): aritmetica 5 de 6 errores reales; series 4 de 8 (las otras 4: renglones de movimiento, tabla del anio anterior, etiquetas; corregidas en el lector); estadistica 0 de 6 (sin la suma por serie ni el activo neto; corregido). Casos revisados: un fondo series A y R con cuotas x valor cuota distinto del ECP del propio PDF (448 vs 446, 1.677 vs 1.680; ECP del PDF = XML): error de la nota; un fondo: el periodo actual del XML es el anterior del PDF (pendiente: chequeo de XML desfasado un anio).
+**Revision.** Muestra de 20 (antes de los ajustes del lector): aritmetica 5 de 6 errores reales; series 4 de 8 (las otras 4: renglones de movimiento, tabla del anio anterior, etiquetas; corregidas en el lector); estadistica 0 de 6 (sin la suma por serie ni el activo neto; corregido). Caso revisado: un fondo series A y R con cuotas x valor cuota distinto del ECP del propio PDF (448 vs 446, 1.677 vs 1.680; ECP del PDF = XML): error de la nota.
 
 **EEFF publicado como borrador (03t).** Un fondo tiene en la CMF el PDF con la marca "BORRADOR" en todas las paginas. No esta en el texto ni en el OCR: son 8 trazados vectoriales, uno por letra, gris semitransparente (192, 192, 192, alfa 128), en diagonal. La busqueda de "borrador"/"draft" en el texto daba 89 coincidencias, todas el parrafo de nuevas normas ("borrador de exposicion", "Exposure Draft"). Firma en las primeras 3 paginas (al menos 4 trazados semitransparentes del tamano de una letra, del mismo color): 1 de 4.510 PDF del ultimo envio. El mismo PDF trae la nota de cuotas con digitos traspuestos.
 
@@ -1347,4 +1347,20 @@ Perdida de cobertura (6,1 puntos): estructural 2,99 (sin anio siguiente), depend
 
 **Efecto.** Errores 874 -> 886 (error_PDF 449 -> 461); fondo-anio con error 14,6% -> 14,8%; errores que mueven el activo neto 128 (sin cambio); hallazgos 1.146 -> 1.230; con error o hallazgo 29,8% -> 31,2%; tasa de celdas con error 3,92% -> 3,99%. Precision sin cambio (los casos nuevos no estan en las muestras de precision).
 
-**No resuelve.** 1.616 notas de cuotas sin lectura (prosa, tablas traspuestas, series en columnas): un lector con coordenadas las cubriria. El cuadro de movimiento de cuotas (inicio + suscritas - rescatadas = final, y continuidad entre anios) no se lee. Remuestrear series y estadistica antes de pasarlas a error. XML con el periodo desfasado (F57 2018).
+**No resuelve.** 1.616 notas de cuotas sin lectura (prosa, tablas traspuestas, series en columnas): un lector con coordenadas las cubriria. El cuadro de movimiento de cuotas (inicio + suscritas - rescatadas = final, y continuidad entre anios) no se lee. Remuestrear series y estadistica antes de pasarlas a error.
+
+### D-CU35. Dos partes: estados financieros y notas (2026-12-06)
+
+**Por que.** Con las referencias (03r) y el contenido de las notas (03q, 03s) el resumen mezclaba dos preguntas distintas: si los estados financieros son consistentes con los otros registros oficiales, y si las notas estan bien. Los ultimos bloques sobre notas movian el titular en decimas, con cobertura y precision propias (notas partidas 97,9%; cuotas legibles 63%; series y estadistica sin remuestrear). Completar el analisis de las notas (lector con coordenadas, cuadro de movimiento de cuotas, sumas internas) es un trabajo aparte.
+
+**Division (comun/partes.py, una sola regla para el 04d, 04e y 05).**
+- Parte 1, estados financieros: los estados entre si, XML contra PDF, la cartola de la CMF como testigo, la continuidad entre anios y el documento (borrador). Las notas se usan como testigo para atribuir un cruce (03j): son instrumento, no objeto evaluado. Es el titular y la escala de cobertura (celdas fondo-anio x estado).
+- Parte 2, notas (en desarrollo): todo lo que evalua las notas. Referencias (03r: nota equivocada, nota omitida) y contenido (03q: tabla de la Circular 1990; 03s: cuotas en circulacion e informacion estadistica). Por linea raiz (nota_circular1990, nota_cuotas) o por tipo (referencia_nota, referencia_omitida, nota_cuotas_serie, nota_tir_metodo, desviacion_circular1990). Va en su propio bloque del resumen, fuera de la tasa de celdas con error, del analisis de origen y del impacto.
+
+Las referencias van a la parte 2 aunque el numero se imprima en la cara del estado: su verificacion depende de partir y leer las notas, y no son un peldano de la escala de celdas. No tienen errores, solo hallazgos.
+
+**Numeros (parte 1).** Errores 850 en 640 fondo-anio (14,2%): error_PDF 425, error_XML 299, error_cruce 103, error_continuidad 23. Mueven el activo neto 128 (70 sobre el umbral del tipo). Hallazgos 1.045; con error o hallazgo 1.266 fondo-anio (28,1%). Tasa de celdas con error 3,79%. Precision 97,2% +-2,3 (243 revisados; las muestras eran todas de la parte 1).
+
+**Numeros (parte 2).** Errores 36 en 36 fondo-anio (24 de la Circular 1990, 12 de la aritmetica de cuotas). Hallazgos 185 (referencias a la nota equivocada 95, series de cuotas 83, metodo TIR 4, desviacion Circular 1990 3); 218 fondo-anio con error o hallazgo (4,8%), 143 sin caso en la parte 1. Presentacion menor: 454 lineas que omiten su nota.
+
+**Efecto.** El titular deja de mezclar escalas: 14,2% con error y 28,1% con error o hallazgo (antes, todo junto, 14,8% y 31,2%). La parte 2 se publica como adelanto con su propia cobertura y precision.

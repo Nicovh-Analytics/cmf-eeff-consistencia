@@ -136,3 +136,12 @@ def test_redondeo_en_el_ultimo_digito_no_es_digitacion():
     txt = "Serie A 1.000,0000 1.040.074,7610 1.040.074.765\n"          # producto 1.040.074.761 vs 765: redondeo
     _, ar = m.chequear_cuotas(txt, 2020, [])
     assert ar["clase"] == "desvio"
+
+
+def test_partes_del_resultado():
+    import pandas as pd
+    from comun.partes import es_contenido_nota
+    c = pd.DataFrame({"linea_raiz": ["nota_cuotas", "activo_neto", "x", "nota_circular1990", "Efectivo", "x"],
+                      "tipo": ["error_PDF", "error_XML", "nota_cuotas_serie", "error_PDF", "referencia_nota",
+                               "documento_borrador"]})
+    assert es_contenido_nota(c).tolist() == [True, False, True, True, True, False]

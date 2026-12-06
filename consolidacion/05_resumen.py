@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from config import CMF_HOME
+from comun.partes import es_contenido_nota
 
 P = CMF_HOME / "procesado"
 MENOR = {"referencia_omitida"}      # presentacion menor: fuera del titular
@@ -62,7 +63,11 @@ def main():
         out("celdas evaluables limpias", f"{verdad(pe.loc[ev, 'limpia']).mean():.1%}", "sin error en ningun peldano")
 
     # errores
-    cu = pd.read_csv(P / "casos_unicos.csv", dtype={"rut": str})
+    todos = pd.read_csv(P / "casos_unicos.csv", dtype={"rut": str})
+    # D-CU35: el titular es la parte 1 (estados financieros); lo que evalua las notas (referencias y contenido) va
+    # en un bloque aparte
+    en_nota = es_contenido_nota(todos)
+    cu, cn = todos[~en_nota].copy(), todos[en_nota].copy()
     err = cu[cu["tipo"].astype(str).str.startswith("error")]
     fa_err = err[["rut", "anio_doc"]].drop_duplicates()
     out("errores (casos unicos)", len(err), " | ".join(f"{t} {n}" for t, n in err["tipo"].value_counts().items()))
@@ -71,6 +76,7 @@ def main():
     if (P / "casos_impacto.csv").exists():
         ie = pd.read_csv(P / "casos_impacto.csv", dtype={"rut": str})
         ie = ie[ie["tipo"].astype(str).str.startswith("error")]
+        ie = ie[~es_contenido_nota(ie)]                       # parte 1 (D-CU35)
         es_vc = ie["afecta_vc"].astype(str).isin(["True", "true", "1"])
         vc, ot = ie[es_vc], ie[~es_vc]
         nv, no = vc["impacto"].value_counts(), ot["impacto"].value_counts()
@@ -141,10 +147,31 @@ def main():
             f"NIC 1.113: la cuenta cita su nota otro anio y este no (el XML tampoco), con la nota en el PDF; "
             f"{me[['rut', 'anio_doc']].drop_duplicates().shape[0]} fondo-anio; fuera del 'con error o hallazgo'")
     # por tipo: casos (totales) y fondo-anio con al menos uno (unicos), sobre los fondo-anio con XML y PDF
-    pt = (cu.assign(clase=np.where(cu.index.isin(err.index), "error", np.where(menor, "menor", "hallazgo")),
-                    fa=cu["rut"] + "_" + cu["anio_doc"].astype(str))
-            .groupby(["clase", "tipo"]).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique"))
-            .reset_index().sort_values(["clase", "casos"], ascending=[True, False]))
+    # parte 2: notas (en desarrollo): referencias (03r) y contenido (03q, 03s)
+    err_n = cn[cn["tipo"].astype(str).str.startswith("error")]
+    menor_n = cn["tipo"].isin(MENOR) & ~cn.index.isin(err_n.index)
+    if len(cn):
+        fa_n = cn.loc[~menor_n, ["rut", "anio_doc"]].drop_duplicates()
+        nuevos = fa_n.merge(fa_alguno, how="left", indicator=True)["_merge"].eq("left_only").sum()
+        hall_n = cn[~cn.index.isin(err_n.index) & ~menor_n]
+        out("parte 2, notas (en desarrollo): errores", len(err_n),
+            f"{err_n[['rut', 'anio_doc']].drop_duplicates().shape[0]} fondo-anio | "
+            + " | ".join(f"{t} {n}" for t, n in err_n["linea_raiz"].value_counts().items()))
+        out("parte 2, notas: hallazgos", len(hall_n),
+            " | ".join(f"{t} {n}" for t, n in hall_n["tipo"].value_counts().items())
+            + f"; con error o hallazgo {len(fa_n)} fondo-anio ({len(fa_n) / len(con_pdf):.1%}), {nuevos} sin caso "
+              f"en la parte 1")
+        me_n = cn.loc[menor_n]
+        if len(me_n):
+            out("parte 2, notas: presentacion menor (linea que omite su nota)", len(me_n),
+                f"NIC 1.113: la cuenta cita su nota otro anio y este no (el XML tampoco), con la nota en el PDF; "
+                f"{me_n[['rut', 'anio_doc']].drop_duplicates().shape[0]} fondo-anio; fuera del 'con error o hallazgo'")
+    clase_de = lambda d, e, men: np.where(d.index.isin(e.index), "error", np.where(men, "menor", "hallazgo"))
+    pt = (pd.concat([cu.assign(parte=1, clase=clase_de(cu, err, menor)),
+                     cn.assign(parte=2, clase=clase_de(cn, err_n, menor_n))])
+            .assign(fa=lambda d: d["rut"] + "_" + d["anio_doc"].astype(str))
+            .groupby(["parte", "clase", "tipo"]).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique"))
+            .reset_index().sort_values(["parte", "clase", "casos"], ascending=[True, True, False]))
     pt["pct_fondo_anio"] = (pt["fondo_anio"] / len(con_pdf) * 100).round(2)
     pt["casos_por_fondo_anio"] = (pt["casos"] / pt["fondo_anio"]).round(2)
     pt.to_csv(P / "por_tipo.csv", index=False, encoding="utf-8-sig")

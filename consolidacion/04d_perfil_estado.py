@@ -29,6 +29,7 @@ import sys
 import pandas as pd
 
 from config import CMF_HOME, nombres_agf
+from comun.partes import es_contenido_nota
 
 P = CMF_HOME / "procesado"
 ESTADOS = ["ESF", "ERI", "EFE", "ECP"]
@@ -157,8 +158,9 @@ def main():
     t.loc[t["entidades"] == "no_evaluable", ["suma", "entre_estados"]] = "no_evaluable"
 
     # errores del 04c por documento-anio y estado raiz (cualquier columna)
-    cu = leer("casos_unicos.csv", usecols=["rut", "anio_doc", "estado_raiz", "tipo"])
-    cu = cu[cu["tipo"].astype(str).str.startswith("error")]
+    cu = leer("casos_unicos.csv", usecols=["rut", "anio_doc", "estado_raiz", "linea_raiz", "tipo"])
+    # parte 1 (D-CU35): los errores del contenido de las notas (Circular 1990, cuotas) no cuentan en las celdas
+    cu = cu[cu["tipo"].astype(str).str.startswith("error") & ~es_contenido_nota(cu)]
     n_err = cu.groupby(["rut", "anio_doc", "estado_raiz"]).size()
     n_err.index.names = K
     t["errores"] = n_err.reindex(t.index).fillna(0).astype(int)

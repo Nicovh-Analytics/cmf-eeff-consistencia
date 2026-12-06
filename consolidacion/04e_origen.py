@@ -33,6 +33,7 @@ import sys
 import pandas as pd
 
 from config import CMF_HOME, casos_conocidos
+from comun.partes import es_contenido_nota
 
 P = CMF_HOME / "procesado"
 TOL = 2
@@ -106,7 +107,8 @@ def grupos(ids, pares):
 
 def main():
     cu = pd.read_csv(P / "casos_unicos.csv", dtype={"rut": str})
-    c = cu[cu["tipo"].astype(str).str.startswith("error")].copy()
+    # parte 1 (D-CU35): los errores del contenido de las notas no tienen cadena de origen en los estados
+    c = cu[cu["tipo"].astype(str).str.startswith("error") & ~es_contenido_nota(cu)].copy()
     c["doc"] = c["tipo"].map(doc)
     c["dif"] = c["dif"].abs()
     # orden dentro del anio: el comparativo (anterior) antes que el actual; PDF antes que XML; linea antes que total
