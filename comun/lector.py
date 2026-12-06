@@ -25,7 +25,7 @@ Salida de leer_estados: lista de dicts
 import re
 import unicodedata
 
-from comun.lector_espacial import filas_espaciales
+from comun.lector_espacial import _valor_espacial, filas_espaciales, tipo_formato
 
 ESTADOS = ("ESF", "ERI", "ECP", "EFE")
 
@@ -152,6 +152,17 @@ def es_transicion(filas):
     return any(RE_TRANSICION.search(norm(g)) for g, *_ in filas[:MAX_FILAS_TITULO + 5])
 
 
+# Cuadro de vencimientos de la nota de riesgo de liquidez (NIIF 7.39): repite las lineas del pasivo del ESF con
+# sus cifras por tramo ("Menos de 7 dias | 7 dias a 1 mes | 1-12 meses | Mas de 12 meses | Sin vencimiento
+# estipulado"), a veces un bloque por fecha. Leido como ESF, cruza cuentas que no son (un fondo de 2011: el
+# activo neto de los participes como total pasivo).
+RE_VENCIMIENTOS = re.compile(r"menosde7dias|sinvencimiento|vencimientoestipulado|masde12meses")
+
+
+def es_cuadro_vencimientos(filas):
+    return any(RE_VENCIMIENTOS.search(norm(g)) for g, *_ in filas[:MAX_FILAS_TITULO + 15])
+
+
 def paginas_lector(paginas_estados, n_paginas=None):
     """Paginas que lee el lector: las del 03 mas los huecos entre ellas y una antes y una
     despues. El 03 ubica paginas por CONTENIDO (>= N cifras del XML) y pierde las que calzan
@@ -192,18 +203,20 @@ def leer_estados(coords, paginas, base=None):
     informe del auditor, indice)."""
     out, pags = [], {}
     estado, n_por_estado = None, {}
+    irr_pag = {}
     for p in paginas:
         pg = coords["paginas"].get(str(p)) if coords else None
         if not pg:
             continue
-        filas, _ = filas_espaciales(pg)
+        filas, irr = filas_espaciales(pg)
+        irr_pag[p] = [(abs(_valor_espacial(t)[0] or 0), f"{tipo_formato(t) or 'miles'}:{t}") for t in irr]
         encab = [(a is None and b is None) or es_encabezado(g, a, b) for g, a, b, _ in filas]
         titulos = {titulo(g) for (g, *_), e in zip(filas, encab) if e} - {None}
         cuenta = contar_anclas(filas)
         por_contenido = anclas_fuertes(filas, cuenta=cuenta)
         rotulo = None                         # titulo impreso cuando el contenido es de otro estado
         indice = len(titulos) >= 3            # indice o informe del auditor: nombra 3+ estados
-        if es_transicion(filas):              # nota de transicion a NIIF: no cambia el estado vigente
+        if es_transicion(filas) or es_cuadro_vencimientos(filas):   # notas: no cambian el estado vigente
             continue
         if base is not None and p not in base and (indice or not (any(
                 e and titulo(g) for (g, *_), e in list(zip(filas, encab))[:MAX_FILAS_TITULO])
@@ -270,4 +283,9 @@ def leer_estados(coords, paginas, base=None):
                         "metodo": "encabezado" if sin_cifras and not sin_monto else "espacial",
                         "rotulo": rotulo})
             previas = (previas + [glosa.strip()])[-2:] if sin_monto else []
+    # formato: el monto impreso fuera de la convencion queda en su renglon (por pagina y valor)
+    for r in out:
+        vals = {abs(v) for v in (r["actual"], r["anterior"]) if v}
+        f = [t for v, t in irr_pag.get(r["pagina"], []) if v and v in vals]
+        r["formato"] = " ".join(dict.fromkeys(f)) or None
     return out, pags

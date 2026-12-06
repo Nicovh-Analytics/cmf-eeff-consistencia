@@ -11,3 +11,6 @@ verificacion/
 .env.*
 .venv/
 *.log
+.pytest_cache/
+ver_*.txt
+diag_*.txt

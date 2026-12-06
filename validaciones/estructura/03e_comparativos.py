@@ -15,8 +15,9 @@ con el XML de ambos años para saber que documento cambio:
                             los dos documentos reexpresan (buscar nota)
   otro                      ninguna de las anteriores (PDF y XML distintos en ambos años, etc.)
   sin_xml                   falta el XML de alguna de las cuatro cifras
-  lectura                   alguna de las dos lecturas del PDF es de OCR o se ubico solo por glosa,
-                            o el PDF difiere con una huella de lectura (monto en 0, un digito de mas)
+  lectura                   alguna de las dos lecturas del PDF es de OCR o se ubico solo por glosa y
+                            difiere de su XML, o el PDF difiere con una huella de lectura (monto en 0, un
+                            digito de mas). Una lectura dudosa igual a su XML esta confirmada.
 
 Monto en 0 en el PDF: es lectura nuestra (columna o fila no leida) SALVO que la misma columna del
 mismo estado se haya leido bien en otras lineas (>= MIN_LEIDAS con monto y = XML). Entonces el
@@ -186,6 +187,15 @@ def main():
     act = t[t["columna"] == "actual"].drop(columns="columna")
     ant = t[t["columna"] == "anterior"].drop(columns="columna").assign(anio=lambda d: d["anio"] - 1)
     c = act.merge(ant, on=["rut", "anio", "linea"], suffixes=("_t", "_t1"))
+    # Una lectura dudosa (OCR, ubicada solo por glosa) que es igual a su XML esta confirmada: la duda es que la
+    # cifra se haya leido mal, y el XML la desmiente. Sin esto, todo PDF con OCR dejaba su comparativo y el del
+    # anio anterior en "lectura" (diag_cobertura_detalle: 1.064 celdas, 0,98 puntos de cobertura).
+    for s_ in ("t", "t1"):
+        conf = c[f"dudosa_{s_}"].astype(bool) & pd.Series(
+            [igual(a_, b_) for a_, b_ in zip(c[f"pdf_{s_}"], c[f"xml_{s_}"])], index=c.index, dtype=bool)
+        print(f"lecturas dudosas del PDF {s_} confirmadas por su XML: {int(conf.sum())} de "
+              f"{int(c[f'dudosa_{s_}'].sum())}")
+        c[f"dudosa_{s_}"] = c[f"dudosa_{s_}"].astype(bool) & ~conf
     enc = pd.read_csv(DIR_PROC / "encabezados.csv", dtype={"rut": str})
     enc = enc[enc["es_ultimo_envio"]][["rut", "anio", "moneda", "nombre_agf"]]
     c = c.merge(enc, on=["rut", "anio"], how="left")

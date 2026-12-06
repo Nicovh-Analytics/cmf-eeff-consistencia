@@ -14,9 +14,14 @@ Senales (esquema comun: fuente, rut, anio_doc, documento, columna, estado, linea
   03d   ecp_bloques.csv              glosa con el anio desactualizado (presentacion)
   04b   casos_senales.csv            las 12 lineas con sus cuatro versiones (patron -> celda)
   07    identidades_xml.csv          identidad rota dentro del XML (falla_grande)
-  lector renglones_pdf.csv (03b)     rotulos del PDF (presentacion, un caso por fondo-anio y tipo):
-                                     titulo de otro estado sobre la pagina; glosa de otra cuenta
-                                     sobre un renglon (pares revisados en PARES_GLOSA)
+  lector renglones_pdf.csv (03b)     titulo de otro estado sobre la pagina (presentacion)
+  03h   formato.csv                  glosa de otra cuenta, montos impresos una linea corridos, estado
+                                     impreso dos veces (presentacion, un caso por fondo-anio y tipo)
+  03i   testigo_cmf.csv              el envio diario de la AGF a la CMF al 31-dic (activo neto y total del
+                                     ESF): arbitro entre PDF y XML; activo neto de los EEFF distinto del envio
+  03j   cruces.csv                   cifra que el PDF rotula como una cuenta y el XML pone en otra: del
+                                     lado del XML (los documentos del anio vecino siguen al PDF) es error
+                                     del XML; del PDF o persistente, presentacion; el resto, revisar
   03f   documento_periodo.csv        el XML (o el PDF) no es el documento de ese fondo-anio: un caso
                                      por fondo-anio que absorbe las senales que comparan PDF con XML
 Clase: error / presentacion forman casos; lectura, inmaterial y revisar quedan como contexto.
@@ -28,7 +33,7 @@ hay, quedan como caso "revisar" fuera del conteo de errores.
 Contexto (no forma casos; se reporta): candidatos del 04 (fondo-anio) y comparativos del XML
 modificados del 07 sin pareja en el 04b.
 
-Lee:      las salidas de 03b (y sus renglones), 03c, 03d, 03f, 04, 04b y 07 en data/procesado
+Lee:      las salidas de 03b (y sus renglones), 03c, 03d, 03f, 03g, 04, 04b y 07 en data/procesado
 Escribe:  data/procesado/casos_unicos.csv, casos_unicos_senales.csv
 """
 import sys
@@ -47,31 +52,32 @@ ESTADO = {"total_activo": "ESF", "total_pasivo": "ESF", "activo_neto": "ESF", "e
 TOTAL = {"activo_neto", "resultado_eri", "resultado_eri_despues", "saldo_final", "total_activo", "total_pasivo",
          "evolucion_efectivo"}
 NIVEL = {"documento": -1, "linea": 0, "subtotal": 1, "total": 2, "identidad": 3}
-# Glosa de otra cuenta impresa sobre un renglon: (cuenta del renglon, cuenta de la glosa) -> palabra que
-# la glosa tiene que decir. Revision (muestra estratificada por par, 2026-11-12): estos 6 pares eran
-# rotulos del PDF ("Flujo neto ... operacion" sobre financiamiento, dos filas "antes"/"despues" de
-# distribucion o de impuesto, "Total pasivo" sobre el activo neto). Los demas pares eran lectura
-# (glosa partida), otro codigo XML para el mismo concepto, un XML desfasado (03f) o el glosario.
-_ANTES_D = "AumentoDisminucionDeActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionAntesDeDistribucionDeBeneficios"
-_DESPUES_D = _ANTES_D.replace("AntesDe", "DespuesDe")
-PARES_GLOSA = {
-    ("FlujoNetoOriginadoPorActividadesDeFinanciamiento", "FlujoNetoOriginadoPorActividadesDeLaOperacion"): r"operaci",
-    (_DESPUES_D, _ANTES_D): r"antesde(la)?distribu",
-    (_ANTES_D, _DESPUES_D): r"despuesde(la)?distribu",
-    ("UtilidadPerdidaDeLaOperacionAntesDeImpuesto", "UtilidadPerdidaDeLaOperacionDespuesDeImpuesto"): r"despuesdeimpuesto",
-    ("ActivoNetoAtribuibleALosParticipes", "TotalPasivo"): r"totalpasivo",
-    # "Cambios netos en valor razonable ... a costo amortizado" sobre las diferencias de cambio (1 caso, confirmado)
-    ("DiferenciasDeCambioNetasSobreActivosFinancierosACostoAmortizado",
-     "CambiosNetosEnValorRazonableDeActivosYPasivosFinancierosAValorRazonableConEfectoEnResultados"):
-        r"valorrazonable.*costoamortizado",
-}
-PLANTILLA = "rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta"
+# Glosa de otra cuenta, montos impresos una linea corridos y estado impreso dos veces: los decide el 03h
+# (formato.csv). Hasta v1 la glosa de otra cuenta se filtraba con una lista de pares revisados (PARES_GLOSA,
+# muestra 2026-11-12); el 03h la reemplaza con una regla general: la glosa es casi la oficial de la otra cuenta
+# y dice la palabra que la distingue de la propia ("antes"/"despues", "financiamiento"/"operacion").
+# Monto en otra linea (monto_desalineado, completo o en una columna): error del PDF de UBICACION, no
+# presentacion (revision 2026-11-26): la cifra esta bien y los totales cuadran, pero dos lineas del estado
+# informan un monto que no es el suyo (un ERI con el "antes de distribucion" en la linea de distribucion; un ERI
+# 2022 con la utilidad antes de impuestos en "Impuestos"). Un caso por celda con su monto; subtipo
+# "ubicacion" en casos_unicos para separarlo de las cifras mal calculadas.
+FORMATO = {"rotulo_otra_cuenta": "glosa_otra_cuenta", "monto_desalineado": "ubicacion/monto_desalineado",
+           "monto_desalineado_columna": "ubicacion/monto_desalineado_columna", "monto_sin_glosa": "monto_sin_glosa",
+           "pagina_repetida": "pagina_repetida", "glosa_contradictoria": "inconsistencia_presentacion"}
+PLANTILLA = ("rotulo|glosa_desactualizada|titulo_otro_estado|glosa_otra_cuenta|pagina_repetida|monto_sin_glosa|"
+             "cruce/pdf|cruce/persistente|cruce/sin_cuenta_xml|inconsistencia|medicion|ajuste_mercado|circular1990|referencia_nota|referencia_omitida|nota_cuotas|borrador")
 
 
 def tipo_plantilla(forma):
     f = str(forma)
-    return ("rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
-            "glosa_cuenta" if "glosa_otra" in f else "glosa")
+    return ("circular1990" if "circular1990" in f else "referencia_nota" if "referencia_nota" in f else
+            "referencia_omitida" if "referencia_omitida" in f else
+            "nota_cuotas" if "nota_cuotas" in f else "borrador" if "borrador" in f else
+            "medicion" if "medicion" in f or "ajuste_mercado" in f else "inconsistencia" if "inconsistencia" in f else "rotulo" if "rotulo" in f else "titulo" if "titulo_otro" in f else
+            "glosa_cuenta" if "glosa_otra" in f else "sin_glosa" if "sin_glosa" in f else
+            "repetida" if "repetida" in f else "cruce_pdf" if "cruce/pdf" in f else
+            "sin_cuenta_xml" if "sin_cuenta_xml" in f else
+            "cruce_persistente" if "cruce/persistente" in f else "glosa")
 
 
 # 03f: tipo -> (documento, clase). Revision: los 6 confirmados a mano (fechas del XML, encabezado del PDF).
@@ -329,32 +335,284 @@ def compensa_subtotal(s, subtotales, arch, v):
 
 
 def senales_rotulos():
-    """Rotulos que deja el lector en los renglones del 03b: titulo de otro estado (pagina) y glosa
-    de otra cuenta (renglon, solo los pares de PARES_GLOSA y si la glosa dice la palabra)."""
-    import re
-    from comun.lector import norm
+    """Presentacion por renglon: titulo de otro estado sobre la pagina (lector) y, desde el 03h, glosa de
+    otra cuenta, montos impresos una linea corridos y estado impreso dos veces."""
     ruta = P / "renglones_pdf.csv"
     if not ruta.exists():
         return pd.DataFrame(columns=COLS)
-    r = pd.read_csv(ruta, dtype={"rut": str, "rotulo": str, "glosa_de": str}, low_memory=False,
-                    usecols=["rut", "anio", "pagina", "estado", "glosa", "codigo", "rotulo", "glosa_de"])
+    r = pd.read_csv(ruta, dtype={"rut": str, "rotulo": str}, low_memory=False,
+                    usecols=["rut", "anio", "pagina", "estado", "rotulo"])
     ti = r[r["rotulo"].notna()].drop_duplicates(["rut", "anio", "pagina"])
     out = [pd.DataFrame({"fuente": "lector", "rut": ti["rut"], "anio_doc": ti["anio"], "documento": "PDF",
                          "columna": "actual", "estado": ti["estado"], "linea": "titulo:" + ti["rotulo"],
                          "nivel": "linea", "dif": 0.0, "clase": "presentacion", "forma": "titulo_otro_estado",
                          "detalle": "titulo " + ti["rotulo"] + " sobre el " + ti["estado"], "pagina": ti["pagina"]})]
-    g = r[r["glosa_de"].notna()]
-    ok = [bool((rx := PARES_GLOSA.get((c, d))) and re.search(rx, norm(str(gl))))
-          for c, d, gl in zip(g["codigo"], g["glosa_de"], g["glosa"])]
-    g = g[ok]
-    out.append(pd.DataFrame({"fuente": "lector", "rut": g["rut"], "anio_doc": g["anio"], "documento": "PDF",
-                             "columna": "actual", "estado": g["estado"], "linea": g["codigo"], "nivel": "linea",
-                             "dif": 0.0, "clase": "presentacion", "forma": "glosa_otra_cuenta",
-                             "detalle": "glosa de " + g["glosa_de"] + ": " + g["glosa"].astype(str).str[:80],
-                             "pagina": g["pagina"]}))
-    print(f"lector: titulo de otro estado en {len(ti)} paginas; glosa de otra cuenta en {len(g)} renglones "
-          f"(de {int(r['glosa_de'].notna().sum())} marcados por el emparejador)")
+    rf = P / "formato.csv"
+    n = 0
+    if rf.exists():
+        f = pd.read_csv(rf, dtype={"rut": str, "codigo": str})
+        f = f[f["tipo"].isin(FORMATO) & ~f["ocr"].fillna(False).astype(bool)]
+        # la glosa contradictoria que es la del modelo CMF es un hallazgo del modelo (05: formato_modelo.csv),
+        # no un caso de cada fondo-anio que la copia; solo la redaccion propia de la AGF es caso
+        f = f[~((f["tipo"] == "glosa_contradictoria") & f["detalle"].astype(str).str.startswith("glosa del modelo"))]
+        n = len(f)
+        forma = f["tipo"].map(FORMATO)
+        ubic = forma.str.startswith("ubicacion")
+        monto = pd.to_numeric(f["monto"], errors="coerce") if "monto" in f else pd.Series(float("nan"), index=f.index)
+        col = f["columna"].where(f["columna"].isin(["actual", "anterior"]), "actual") if "columna" in f else "actual"
+        out.append(pd.DataFrame({"fuente": "03h", "rut": f["rut"], "anio_doc": f["anio"], "documento": "PDF",
+                                 "columna": col, "estado": f["estado"], "linea": f["codigo"].fillna("pagina"),
+                                 "nivel": "linea", "dif": monto.where(ubic, 0.0).fillna(0.0),
+                                 "clase": pd.Series("presentacion", index=f.index).where(~ubic, "error"),
+                                 "forma": forma, "detalle": f["detalle"], "pagina": f["pagina"]}))
+    else:
+        print("(sin formato.csv: correr el 03h)")
+    print(f"lector: titulo de otro estado en {len(ti)} paginas; 03h: {n} renglones de presentacion "
+          f"(glosa de otra cuenta, montos corridos, estado repetido)")
     return pd.concat(out, ignore_index=True)
+
+
+def senales_testigo():
+    """03i: el envio diario de la AGF a la CMF al 31-dic como tercer documento (activo neto y total activo
+    del ESF). Si coincide con uno de los dos y no con el otro, dice de que lado esta el error:
+      xml_distinto  PDF = CMF, el XML no                     -> error del XML (revision: confirmado)
+      pdf_distinto  XML = CMF, el PDF no, por menos de 1%, en el activo neto -> error del PDF (un
+                    digito, confirmado); en el total activo, revisar (dos PDF de 2011 no traen los
+                    estados y se leyo el total de la cartera de una nota; otro PDF suma bien). Con
+                    1% o mas o el PDF en 0 es lectura nuestra (2011: el ESF de 3 columnas)
+      eeff_vs_cmf   PDF = XML y el envio diario distinto (activo neto) -> difiere_envio_diario: ajuste
+                    posterior al cierre o error en uno de los dos lados (un fondo: los EEFF informan como
+                    activo neto el activo total del envio; la diferencia son los pasivos del envio)
+    El total activo de los EEFF difiere del ACTIVO_TOT del envio en varias AGF por definicion: ahi el
+    patron eeff_vs_cmf no se usa."""
+    ruta = P / "testigo_cmf.csv"
+    if not ruta.exists():
+        print("(sin testigo_cmf.csv: correr el 03i)")
+        return pd.DataFrame(columns=COLS)
+    t = pd.read_csv(ruta, dtype={"rut": str, "patron": str}, low_memory=False)
+    t = t[t["testigo"].isin(["activo_neto", "activo_total"])].copy()
+    linea = t["testigo"].map({"activo_neto": "activo_neto", "activo_total": "total_activo"})
+    f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
+    t["detalle"] = [f"CMF {f(c)} | XML {f(x)} | PDF {f(p)}" for c, x, p in zip(t["cmf"], t["xml"], t["pdf"])]
+    xd = t["patron"] == "xml_distinto"
+    pd_ = t["patron"] == "pdf_distinto"
+    # solo en el activo neto: el total activo del envio no siempre es el de los EEFF (definicion), y un PDF
+    # de 2011 sin los estados (solo notas) deja leer como "Total activos" el de la cartera de la nota
+    # (dos PDF de 2011: la diferencia es el efectivo). Ahi el PDF distinto queda en revisar.
+    pdf_err = pd_ & (t["testigo"] == "activo_neto") & (t["pdf"] != 0) & (t["rel_pdf"].abs() < 0.01)
+    pdf_rev = pd_ & (t["testigo"] == "activo_total") & (t["pdf"] != 0) & (t["rel_pdf"].abs() < 0.01)
+    ev = (t["patron"] == "eeff_vs_cmf") & (t["testigo"] == "activo_neto")
+    sel = xd | pd_ | ev
+    x = t[sel]
+    doc = pd.Series("PDF", index=x.index).where(~xd[sel], "XML").where(~ev[sel], "PDF+XML")
+    dif = x["dif_pdf"].where(~xd[sel], x["dif_xml"]).where(~ev[sel], x["dif_xml"])
+    clase = pd.Series("lectura", index=x.index)
+    clase[xd[sel] | pdf_err[sel]] = "error"
+    clase[pdf_rev[sel]] = "revisar"
+    clase[ev[sel]] = "presentacion"
+    print(f"03i: XML distinto del PDF y de la CMF {int(xd.sum())}; PDF distinto {int(pd_.sum())} "
+          f"({int(pdf_err.sum())} por menos de 1%: error; el resto, lectura); activo neto de los EEFF "
+          f"distinto del envio diario {int(ev.sum())}")
+    return pd.DataFrame({"fuente": "03i", "rut": x["rut"], "anio_doc": x["anio"], "documento": doc,
+                         "columna": "actual", "estado": "ESF", "linea": linea[sel], "nivel": "total", "dif": dif,
+                         "clase": clase, "forma": "testigo_cmf/" + x["patron"].astype(str), "detalle": x["detalle"],
+                         "pagina": pd.NA})
+
+
+def senales_cruces():
+    """03j: una cifra que el PDF rotula como la cuenta a y el XML pone en la cuenta b. lado:
+      XML          el XML de t es el unico distinto (el PDF de t y los dos documentos del anio vecino la ponen
+                   en a) -> error del XML; bajo la materialidad de la moneda, inmaterial. Revision (5): tres
+                   confirmados (uno, comparativo copiado del actual); en uno el XML siguio un desfase visual
+                   del PDF; en otro las glosas del PDF no sirven para decidir. Muestra v2: 25 de 25
+      PDF          el PDF del anio vecino la pone donde el XML de t -> presentacion (cruce_pdf; o lectura nuestra)
+      persistente  cada documento igual a si mismo en el anio vecino -> presentacion (cruce_persistente: la
+                   glosa del PDF y la cuenta del XML difieren de forma estable; confirmado en revision; o el glosario)
+      glosa_contradictoria  la glosa de la cuenta (en t o en el anio vecino que sirvio de testigo) dice
+                   cobro y pago a la vez (03h): el cruce es efecto de esa glosa -> inconsistencia de presentacion
+                   ("Otros ingresos de operacion pagados", la glosa del modelo CMF)
+      el resto     revisar (se pega a un caso de la misma celda y |dif| si lo hay)"""
+    ruta = P / "cruces.csv"
+    if not ruta.exists():
+        print("(sin cruces.csv: correr el 03j)")
+        return pd.DataFrame(columns=COLS)
+    c = pd.read_csv(ruta, dtype={"rut": str}, low_memory=False)
+    enc = pd.read_csv(P / "encabezados.csv", dtype={"rut": str}, usecols=["rut", "anio", "moneda", "es_ultimo_envio"])
+    mon = enc[enc["es_ultimo_envio"]].drop_duplicates(["rut", "anio"]).set_index(["rut", "anio"])["moneda"].to_dict()
+    c["dif"] = c["pdf"].abs() - c["xml_a"].abs()
+    umbral = pd.Series([umbral_materialidad(mon.get((r, a), "")) for r, a in zip(c["rut"], c["anio"])], index=c.index)
+    xml = c["lado"] == "XML"
+    clase = pd.Series("revisar", index=c.index)
+    clase[xml] = "error"
+    clase[xml & (c["dif"].abs() <= umbral)] = "inmaterial"
+    clase[c["lado"].isin(["PDF", "persistente", "glosa_contradictoria", "medicion", "sin_cuenta_xml"])] = "presentacion"
+    forma = "cruce/" + c["lado"].map({"XML": "xml", "PDF": "pdf", "persistente": "persistente",
+                                      "glosa_contradictoria": "inconsistencia",
+                                      "sin_cuenta_xml": "sin_cuenta_xml"}).fillna("revisar")
+    forma[c["lado"] == "medicion"] = "medicion/cruce"          # va al caso del 03l del fondo-anio
+    doc = c["lado"].map({"XML": "XML", "PDF": "PDF", "persistente": "PDF", "glosa_contradictoria": "PDF",
+                         "medicion": "PDF", "lectura_ocr": "PDF", "sin_cuenta_xml": "PDF"}).fillna("PDF/XML")
+    ocr = c["lado"] == "lectura_ocr"                   # pagina OCR sin testigo fuera de la lectura: no es caso
+    clase[ocr] = "lectura"
+    forma[ocr] = "cruce/lectura_ocr"
+    # Revision de hallazgos (2026-11-30): una cifra en una linea que no le corresponde es error, no presentacion.
+    #  - lado PDF con un testigo fuerte (signo, nota, referencia, EFE): error del PDF de ubicacion. Con solo el
+    #    PDF vecino (el testigo debil) sigue como cruce_pdf hasta remuestrear.
+    #  - persistente (sin testigo de lado): error en uno de los dos documentos, sin determinar cual (11 de 12
+    #    en la muestra: 6 del PDF, 5 del XML) -> error_cruce.
+    tst = c["testigos"].fillna("").astype(str) if "testigos" in c else pd.Series("", index=c.index)
+    fuerte = (c["lado"] == "PDF") & tst.str.contains(r"PDF:[a-z_+]*(?:signo|nota|referencia|efe)")
+    clase[fuerte] = "error"
+    forma[fuerte] = "ubicacion/cruce"
+    pers = c["lado"] == "persistente"
+    clase[pers] = "error"
+    clase[pers & (c["dif"].abs() <= umbral)] = "inmaterial"
+    forma[pers] = "cruce/error_persistente"        # no es plantilla: un caso por celda
+    doc[pers] = "cruce"
+    f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
+    print(f"03j: cruces por lado {c.drop_duplicates(['rut', 'anio', 'estado', 'columna'])['lado'].value_counts().to_dict()}"
+          f"; del XML materiales {int((clase == 'error').sum())}, inmateriales {int((clase == 'inmaterial').sum())}")
+    return pd.DataFrame({"fuente": "03j", "rut": c["rut"], "anio_doc": c["anio"], "documento": doc,
+                         "columna": c["columna"], "estado": c["estado"], "linea": c["codigo"], "nivel": "linea",
+                         "dif": c["dif"], "clase": clase, "forma": forma,
+                         "detalle": [f"PDF {f(p)} como {a[:40]}; XML {f(xa)} ahi y la cifra en {b[:40]}; "
+                                     f"vecino XML {f(xv)} PDF {f(pv)}"
+                                     for p, a, xa, b, xv, pv in zip(c["pdf"], c["codigo"], c["xml_a"], c["monto_de"],
+                                                                    c["xml_vecino"], c["pdf_vecino"])],
+                         "pagina": c["pagina"]})
+
+
+def senales_medicion():
+    """03l: el ERI trae cambios en valor razonable y el ESF no tiene nada a valor razonable ni al inicio ni al
+    cierre del periodo (NIIF 9 5.7.1-5.7.2). Hallazgo de presentacion, un caso por fondo-anio (las dos
+    columnas). documento: PDF si la incoherencia esta en el PDF (sola o copiada al XML); XML si solo el XML."""
+    ruta = P / "medicion.csv"
+    if not ruta.exists():
+        print("(sin medicion.csv: correr el 03l)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    print(f"03l: {d.drop_duplicates(['rut', 'anio', 'tipo'])['tipo'].value_counts().to_dict() if 'tipo' in d else ''} "
+          f"(fondo-anio); columnas {len(d)} en {d[['rut', 'anio']].drop_duplicates().shape[0]} "
+          f"fondo-anio ({d['documento'].value_counts().to_dict()})")
+    f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
+    return pd.DataFrame({"fuente": "03l", "rut": d["rut"], "anio_doc": d["anio"],
+                         "documento": d["documento"].map({"ambos": "PDF", "PDF": "PDF", "XML": "XML"}),
+                         "columna": d["columna"], "estado": "ERI",
+                         "linea": "CambiosNetosEnValorRazonableDeActivosYPasivosFinancierosAValorRazonableConEfectoEnResultados",
+                         "nivel": "linea", "dif": d["cambios_vr"], "clase": "presentacion",
+                         "forma": (d["tipo"] if "tipo" in d else "medicion_incoherente") + "/" + d["documento"],
+                         "detalle": [f"cambios VR {f(c)} ({doc}); ESF sin VR al inicio ni al cierre; costo amortizado "
+                                     f"inicio {f(ci)} cierre {f(cc)}"
+                                     for c, doc, ci, cc in zip(d["cambios_vr"], d["documento"], d["ca_inicio"],
+                                                               d["ca_cierre"])],
+                         "pagina": d["pagina"]})
+
+
+def senales_circular1990():
+    """03q: tabla de la Circular 1990 en las notas. incoherente y aritmetica: error de la nota (PDF);
+    desviacion y metodo: hallazgo (un caso por fondo-anio). La tabla repetida como comparativo no cuenta."""
+    ruta = P / "circular1990.csv"
+    if not ruta.exists():
+        print("(sin circular1990.csv: correr el 03q)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    d = d[~d["repetida"].astype(str).str.lower().isin(["true", "1"])
+          & d["clase"].isin(["incoherente", "invertida", "aritmetica", "desviacion", "metodo"])]
+    print(f"03q: tablas de la Circular 1990 con observacion {d['clase'].value_counts().to_dict()}")
+    err = d["clase"].isin(["incoherente", "invertida", "aritmetica"])
+    f = lambda v: "-" if pd.isna(v) else f"{v:,.0f}"
+    return pd.DataFrame({"fuente": "03q", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": d["columna"], "estado": "ESF", "linea": "nota_circular1990", "nivel": "linea",
+                         "dif": (d["tir"] - d["mercado"]).where(d["clase"] != "aritmetica",
+                                                                d["dif"].abs() - (d["tir"] - d["mercado"]).abs()),
+                         "clase": err.map({True: "error", False: "presentacion"}),
+                         "forma": ("nota_tir/" + d["clase"]).where(err, "circular1990/" + d["clase"]),
+                         "detalle": [f"nota {n}: TIR de compra {f(a)}, mercado {f(b)}, diferencia impresa {f(c)}; "
+                                     f"desviacion {x:.3f}%" + ("; mercado copiado del anio anterior" if cp is True
+                                                               or str(cp).lower() == "true" else "")
+                                     for n, a, b, c, x, cp in
+                                     zip(d["nota"], d["tir"], d["mercado"], d["dif"], d["desv_pct"].fillna(0),
+                                         d.get("mercado_copiado", pd.Series(False, index=d.index)))],
+                         "pagina": pd.NA})
+
+
+def senales_referencias():
+    """03r: la linea del ESF/ERI remite a una nota de otra cuenta y la cifra esta en la nota de la cuenta
+    (NIC 1.113). Hallazgo de presentacion, un caso por fondo-anio (es la plantilla)."""
+    ruta = P / "referencias.csv"
+    if not ruta.exists():
+        print("(sin referencias.csv: correr el 03r)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str, "nota_xml": str})
+    d = d[d["clase"] == "referencia_errada"]
+    print(f"03r: referencias a la nota equivocada {len(d)} lineas en {d[['rut', 'anio']].drop_duplicates().shape[0]} "
+          f"fondo-anio")
+    return pd.DataFrame({"fuente": "03r", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": "actual", "estado": d["estado"], "linea": d["codigo"], "nivel": "linea",
+                         "dif": 0.0, "clase": "presentacion", "forma": "referencia_nota/PDF",
+                         "detalle": [f"cita la nota {r} ({t}); la cifra esta en la nota {b}"
+                                     for r, t, b in zip(d["refs"], d["titulos"], d["nota_con_cifra"])],
+                         "pagina": d["pagina"]})
+
+
+def senales_omisiones():
+    """03r: la linea del ESF/ERI no cita nota, la cita el anio anterior o el siguiente, la nota de la cuenta existe
+    y el XML tampoco la cita (NIC 1.113). Hallazgo de presentacion, un caso por fondo-anio."""
+    ruta = P / "referencias_omitidas.csv"
+    if not ruta.exists():
+        print("(sin referencias_omitidas.csv: correr el 03r)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str, "nota_xml": str, "nota_cuenta": str})
+    d = d[d["cuenta"].astype(bool)] if "cuenta" in d else d.iloc[0:0]
+    print(f"03r: lineas que omiten su nota {len(d)} en {d[['rut', 'anio']].drop_duplicates().shape[0]} fondo-anio")
+    vecino = ["anterior" if a else "siguiente" for a in d["cita_antes"].astype(bool)]
+    return pd.DataFrame({"fuente": "03r", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": "actual", "estado": d["estado"], "linea": d["codigo"], "nivel": "linea",
+                         "dif": 0.0, "clase": "presentacion", "forma": "referencia_omitida/PDF",
+                         "detalle": [f"no cita nota; la nota de la cuenta es la {n}; el anio {v} si la cita"
+                                     for n, v in zip(d["nota_cuenta"], vecino)],
+                         "pagina": d["pagina"]})
+
+
+def senales_cuotas():
+    """03s (D-CU34): nota de cuotas en circulacion (estado ESF, linea nota_cuotas, como la nota de la Circular 1990:
+    un error dentro de la nota no mueve el activo neto; el 04f no la cuenta en afecta_vc).
+    - aritmetica no_cuadra: valor cuota x cuotas no da el monto impreso de la serie (sobre 0,1%, o digitos
+      traspuestos / un digito de cualquier tamano): error de la nota (error_PDF). Revision: 5 de 6.
+    - series no_cuadra con la misma serie en la nota y en el XML: la nota no da el cierre del ECP por serie.
+      Hallazgo hasta remuestrear (4 de 8 antes de corregir el lector).
+    La estadistica (total de activos de diciembre) queda fuera hasta revisar una muestra."""
+    ruta = P / "cuotas_estadistica.csv"
+    if not ruta.exists():
+        print("(sin cuotas_estadistica.csv: correr el 03s)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    ar = d[(d["chequeo"] == "cuotas_aritmetica") & (d["clase"] == "no_cuadra")]
+    ms = d["misma_serie"].fillna(False).astype(bool) if "misma_serie" in d else False
+    se = d[(d["chequeo"] == "cuotas_series") & (d["clase"] == "no_cuadra") & ms]
+    print(f"03s: nota de cuotas que no cuadra consigo misma {len(ar)}; serie de la nota distinta del ECP {len(se)}")
+    fila = lambda x, clase, forma: pd.DataFrame({
+        "fuente": "03s", "rut": x["rut"], "anio_doc": x["anio"], "documento": "PDF", "columna": "actual",
+        "estado": "ESF", "linea": "nota_cuotas", "nivel": "linea", "dif": 0.0, "clase": clase,
+        "forma": forma, "detalle": x["detalle"].astype(str), "pagina": pd.NA})
+    return pd.concat([fila(ar, "error", "nota_cuotas/aritmetica"),
+                      fila(se, "presentacion", "nota_cuotas/serie")], ignore_index=True)
+
+
+def senales_borrador():
+    """03t (D-CU34): PDF publicado con marca de agua (BORRADOR) en todas sus paginas. Hallazgo de documento."""
+    ruta = P / "marca_agua.csv"
+    if not ruta.exists():
+        print("(sin marca_agua.csv: correr el 03t)")
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    d = d[d["marca"] == True]                                     # noqa: E712
+    print(f"03t: PDF publicado con marca de agua {len(d)}")
+    return pd.DataFrame({"fuente": "03t", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": "actual", "estado": "todos", "linea": "documento_borrador", "nivel": "linea",
+                         "dif": 0.0, "clase": "presentacion", "forma": "documento_borrador/PDF",
+                         "detalle": [f"marca de agua vectorial de {n} letras en todas las paginas" for n in d["letras"]],
+                         "pagina": 1})
 
 
 def senales():
@@ -380,7 +638,8 @@ def senales():
         k_lz = set(zip(lz["rut"], lz["anio"], lz["subtotal"], lz["columna"]))
         emisor = pd.Series([(r, a, su, c) in k_lz for r, a, su, c
                             in zip(b["rut"], b["anio"], b["subtotal"], b["columna"])], index=b.index)
-        sube = emisor & (clase_03b == "lectura") & (b["clase"] != "probable_lectura_ocr")
+        # no sube la lectura que el 03b dejo por la segunda lectura (D-CU19): la suma por codigo cuadra
+        sube = emisor & (clase_03b == "lectura") & ~b["clase"].isin(["probable_lectura_ocr", "probable_lectura_codigo"])
         clase_03b = clase_03b.where(~sube, "error")
         print(f"03g: {int(sube.sum())} subtotales del 03b de lectura a error (un digito o repetido en t+1, "
               f"la cadena cierra con la suma interna)")
@@ -492,6 +751,14 @@ def senales():
                                            for a, b in zip(dp["normal"], dp["xml_repite"])],
                                "pagina": pd.NA}))
     s.append(senales_rotulos())
+    s.append(senales_testigo())
+    s.append(senales_cruces())
+    s.append(senales_medicion())
+    s.append(senales_circular1990())
+    s.append(senales_referencias())
+    s.append(senales_omisiones())
+    s.append(senales_cuotas())
+    s.append(senales_borrador())
     s.append(senales_04())
     t = pd.concat(s, ignore_index=True)
     t = t.reindex(columns=COLS + ["grupo"])
@@ -556,11 +823,21 @@ def agrupar(t):
     if m07.any():
         prim = t[m07].groupby(["rut", "anio_doc", "columna"])["caso_id"].transform("min")
         t.loc[m07, "caso_id"] = prim
+    # 03j: una cuenta cruzada en el XML rompe tambien sus identidades (07) con otras dif: un caso por celda
+    # (solo los del XML: los del PDF con testigo fuerte y los error_cruce son su propio caso)
+    x03j = t[(t["fuente"] == "03j") & (t["clase"] == "error") & (t["documento"] == "XML") & t["caso_id"].notna()]
+    for (rut, anio, col), g in x03j.groupby(["rut", "anio_doc", "columna"]):
+        # solo errores: una reclasificacion u otro hallazgo de la misma columna es otro caso
+        mismo = t[(t["rut"] == rut) & (t["anio_doc"] == anio) & (t["columna"] == col) & t["caso_id"].notna()
+                  & (t["documento"] == "XML") & t["clase"].isin(["error", "inmaterial"])]
+        ids = set(mismo["caso_id"])
+        t.loc[t["caso_id"].isin(ids), "caso_id"] = min(ids)
     # senales sin documento resuelto o "revisar": se pegan a un caso de la misma celda y |dif|
     casos = t[t["caso_id"].notna()]
     idx = {}
     for r in casos.itertuples():
-        if str(r.forma).startswith(("titulo_otro", "glosa_otra")):
+        if str(r.forma).startswith(("titulo_otro", "glosa_otra", "monto_sin_glosa", "pagina_repetida",
+                                    "inconsistencia")):
             continue        # dif 0: no es una celda con monto a la que pegar senales
         idx.setdefault((r.rut, r.anio_doc, r.columna), []).append((r.adif, r.caso_id))
     def pegar():
@@ -616,6 +893,20 @@ def tipificar(t):
             f = str(raiz["forma"])
             tipo = ("desglose" if "desglose" in f else "rotulo" if "rotulo" in f else
                     "titulo_otro_estado" if "titulo_otro" in f else "glosa_otra_cuenta" if "glosa_otra" in f else
+                    "monto_sin_glosa" if "sin_glosa" in f else "pagina_repetida" if "repetida" in f else
+                    "difiere_envio_diario" if "eeff_vs_cmf" in f else
+                    ("medicion_incoherente" if g["forma"].astype(str).str.contains("medicion_incoherente").any()
+                     or not g["forma"].astype(str).str.contains("ajuste_mercado").any() else "ajuste_mercado_cmf")
+                    if "medicion" in f or "ajuste_mercado" in f else
+                    "inconsistencia_presentacion" if "inconsistencia" in f else
+                    "cruce_pdf" if "cruce/pdf" in f else "cruce_persistente" if "cruce/persistente" in f else
+                    "sin_cuenta_xml" if "sin_cuenta_xml" in f else
+                    "nota_tir_metodo" if "circular1990/metodo" in f else
+                    "referencia_nota" if "referencia_nota" in f else
+                    "referencia_omitida" if "referencia_omitida" in f else
+                    "nota_cuotas_serie" if "nota_cuotas/serie" in f else
+                    "documento_borrador" if "borrador" in f else
+                    "desviacion_circular1990" if "circular1990" in f else
                     "glosa" if "glosa" in f else
                     "agregacion_xml" if "agregacion" in f else
                     "reexpresion" if "reexpresion" in f else "criterio" if "criterio" in f else "reclasificacion")
@@ -639,8 +930,10 @@ def tipificar(t):
             # Solo dice que PDF y XML difieren en una linea, sin ancla ni otra etapa que diga cual:
             # en la muestra de precision 0 de 6 eran errores (lectura o presentacion distinta).
             tipo = "diferencia_pdf_xml"
+        subtipo = ("ubicacion" if tipo.startswith("error") and len(e)
+                   and e["forma"].astype(str).str.startswith("ubicacion").all() else "")
         out.append(dict(caso_id=cid, rut=raiz["rut"], anio_doc=raiz["anio_doc"], columna=raiz["columna"],
-                        tipo=tipo, estado_raiz=raiz["estado"], linea_raiz=raiz["linea"], nivel=raiz["nivel"],
+                        tipo=tipo, subtipo=subtipo, estado_raiz=raiz["estado"], linea_raiz=raiz["linea"], nivel=raiz["nivel"],
                         dif=g["adif"].max(), fuentes=",".join(sorted(set(g["fuente"]))),
                         n_senales=len(g), estados=",".join(sorted(set(g["estado"].dropna()))),
                         lineas=",".join(sorted(set(g["linea"])))[:200], evidencia=evid,

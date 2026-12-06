@@ -41,6 +41,9 @@ from config import casos_conocidos, umbral_materialidad, CMF_HOME
 from comun.emparejar import leer_y_emparejar
 from comun.lector_espacial import cargar_coords
 from comun.secciones import asignar_secciones
+from comun.autochequeo import exigir
+from comun import estructura
+import catalogo
 
 BASE_DIR = Path(__file__).resolve().parent
 DIR_PROC = CMF_HOME / "procesado"
@@ -49,65 +52,17 @@ TOL = 2                     # diferencia tolerada al sumar lineas (redondeo)
 
 MAX_PARTES_AGREGACION = 3   # una cifra XML puede ser suma de hasta 3 lineas PDF
 
-# Subtotales del EFE: codigo XML, glosa esperada en el PDF, codigos componentes.
-SUBTOTALES = {
-    "operacion": dict(
-        estado="EFE",
-        codigo="FlujoNetoOriginadoPorActividadesDeLaOperacion",
-        glosa=re.compile(r"flujo.*operaci", re.I),
-        partes=["CompraDeActivosFinancieros", "VentaCobroDeActivosFinancieros",
-                "InteresesDiferenciasDeCambioYReajustesRecibidos",
-                "LiquidacionDeInstrumentosFinancierosDerivados", "DividendosRecibidos",
-                "MontosPagadosASociedadAdministradoraEIntermediarios",
-                "MontosRecibidosDeSociedadAdministradoraEIntermediarios",
-                "OtrosIngresosDeOperacion", "OtrosGastosDeOperacionPagados"]),
-    "financiamiento": dict(
-        estado="EFE",
-        codigo="FlujoNetoOriginadoPorActividadesDeFinanciamiento",
-        glosa=re.compile(r"flujo.*financiamiento", re.I),
-        partes=["ColocacionDeCuotasEnCirculacion", "RescatesDeCuotasEnCirculacion", "Otros"]),
-    # DistribucionDeBeneficios NO va como parte: es el mismo codigo del ERI/ECP y
-    # tapaba un caso conocido de agregacion (distribuciones metidas en Otros del EFE).,
-    # --- ESF ---
-    "total_activo": dict(
-        estado="ESF",
-        codigo="TotalActivo", glosa=re.compile(r"totalactivos?(?!neto)", re.I),
-        partes=["EfectivoYEfectivoEquivalente", "ActivosFinancierosAValorRazonableConEfectoEnResultados",
-                "ActivosFinancierosAValorRazonableConEfectoEnResultadosEntregadosEnGarantia",
-                "ActivosFinancierosACostoAmortizado", "CuentasPorCobrarAIntermediarios",
-                "OtrasCuentasPorCobrar", "OtrosActivos"]),
-    "total_pasivo": dict(
-        estado="ESF",
-        codigo="TotalPasivo", glosa=re.compile(r"totalpasivos?", re.I),
-        partes=["PasivosFinancierosAValorRazonableConEfectoEnResultados", "CuentasPorAPagarIntermediarios",
-                "RescatesPorPagar", "RemuneracionesSociedadAdministradora",
-                "OtrosDocumentosYCuentasPorPagar", "OtrosPasivos"]),
-    # --- ERI ---
-    "total_ingresos": dict(
-        estado="ERI",
-        codigo="TotalIngresosPerdidasNetosDeLaOperacion", glosa=re.compile(r"otal,?(de)?\(?(p[eé]rdidas?\)?/?)?ingresos?", re.I),
-        partes=["InteresesYReajustes", "IngresosPorDividendos",
-                "DiferenciasDeCambioNetasSobreActivosFinancierosACostoAmortizado",
-                "DiferenciasDeCambioNetasSobreEfectivoYEfectivoEquivalente",
-                "CambiosNetosEnValorRazonableDeActivosYPasivosFinancierosAValorRazonableConEfectoEnResultados",
-                "ResultadoEnVentaDeInstrumentosFinancieros", "OtrosEri"]),
-    "total_gastos": dict(
-        estado="ERI",
-        codigo="TotalGastosDeOperacion", glosa=re.compile(r"totalgastos", re.I),
-        partes=["ComisionDeAdministracion", "HonorariosPorCustodiaYAdministracion",
-                "CostosDeTransaccion", "OtrosGastosDeOperacion"]),
-}
+# Subtotales que se reconstruyen desde el PDF: codigo XML y codigos de sus partes (catalogo/fm/reglas.csv,
+# reglas de suma con clave_03b) y glosa esperada en el PDF (catalogo/fm/conceptos.csv).
+# DistribucionDeBeneficios NO es parte del financiamiento del EFE: es el mismo codigo del ERI/ECP y
+# tapaba un caso conocido de agregacion (distribuciones metidas en Otros del EFE).
+SUBTOTALES = {k: dict(**catalogo.subtotal_03b(k), glosa=re.compile(catalogo.glosa(k), re.I))
+              for k in ("operacion", "financiamiento", "total_activo", "total_pasivo",
+                        "total_ingresos", "total_gastos")}
 
-# Las regex se aplican sobre el texto SIN espacios (norm): hay PDFs que se
-# extraen pegados ("Flujonetoutilizadoenactividades...") y con \s+ no calzaban.
-def norm(s):
-    return re.sub(r"\s+", "", s).lower()
-
-# Glosa de un subtotal o total sin cuenta propia ("Subtotal ajustes", "Subtotal efectivo utilizado
-# en operaciones", "Aumento (disminucion) de activo neto..." en un EFE indirecto): corta los componentes.
-RE_SUBTOTAL = re.compile(r"flujos?netos?|aumento|disminuci|saldo(inicial|final)|total")
-METODO = {"ambos": "glosa_y_valor", "valor": "valor", "glosa": "solo_glosa"}
-RE_AJENA = re.compile(r"activos?netos?atribuible")
+# norm, RE_SUBTOTAL y RE_AJENA (corte de los componentes por posicion) viven en comun/estructura.
+norm = estructura.norm
+METODO = {"ambos": "glosa_y_valor", "valor": "valor", "glosa": "solo_glosa", "posicion": "posicion"}
 
 
 def corrido_vecino(L, i, idx, x_tot):
@@ -120,46 +75,13 @@ def corrido_vecino(L, i, idx, x_tot):
 
 
 def lineas_estado(rs):
-    """Renglones con montos de un estado (sin encabezados), en orden:
-    (glosa, actual, anterior, glosa_ext, pagina, codigo, coincide, metodo)."""
-    out = []
-    for r in rs:
-        if r["metodo"] == "encabezado" or (r["actual"] is None and r["anterior"] is None):
-            continue
-        out.append((r["glosa"], r["actual"] if r["actual"] is not None else 0, r["anterior"],
-                    (r["previa"] + " " + r["glosa"]).strip(), r["pagina"], r["codigo"], r["coincide"],
-                    r["metodo"]))
-    return out
+    """Renglones con montos de un estado (comun/estructura.lineas)."""
+    return estructura.lineas(rs)
 
 
 def componentes(lin, i_sub, cortes, fechas=frozenset(), partes=frozenset()):
-    """Lineas con montos sobre el subtotal, dentro del estado, hasta el renglon de otro
-    subtotal o identidad (cortes: sus codigos) o una linea "subtotal/total" sin cuenta propia.
-    Esa linea se salta si esta justo encima y repite los montos del subtotal (o va en 0).
-    fechas: anios del documento y dias de cierre; una linea sin cuenta cuyos montos son solo eso es
-    un encabezado de fecha que el lector no marco ("31 | 2015", "2012") y no se suma."""
-    propios = {abs(v) for v in lin[i_sub][1:3] if v}
-    comp = []
-    for j in range(i_sub - 1, -1, -1):
-        glosa, a, b, _, _, cod, _, _ = lin[j]
-        if cod in cortes:
-            break
-        # el activo neto atribuible no es parte de ningun subtotal del ESF/ERI/EFE: es una linea del
-        # ECP (o del ESF) que quedo dentro del estado (pagina compartida sin titulo)
-        if RE_AJENA.search(norm(glosa)):
-            break
-        # una linea "total/subtotal/flujo neto" que no es parte de este subtotal corta, aunque el
-        # emparejador le haya dado otra cuenta ("Total activos" sobre el bloque del pasivo)
-        if cod not in partes and RE_SUBTOTAL.search(norm(glosa)):
-            nums = {abs(v) for v in (a, b) if v}
-            if not comp and nums <= propios:
-                continue
-            break
-        vals = {abs(v) for v in (a, b) if v}
-        if not cod and vals and vals <= fechas:
-            continue
-        comp.append((glosa, a, b, lin[j][7]))
-    return list(reversed(comp))
+    """Lineas que forman el subtotal por posicion (comun/estructura.miembros): (glosa, actual, anterior, metodo)."""
+    return [(lin[j][0], lin[j][1], lin[j][2], lin[j][7]) for j in estructura.miembros(lin, i_sub, cortes, fechas, partes)]
 
 
 def buscar_agregacion(faltan_xml, sobran_pdf):
@@ -198,8 +120,7 @@ LINEAS_EFE = {
 # Codigos que cortan los componentes, por estado: los subtotales del estado y, en el EFE, las
 # lineas de las identidades. La diferencia de cambio sobre efectivo es parte del ERI (ingresos)
 # y linea de identidad del EFE: con un solo conjunto cortaba los ingresos de la ERI.
-CORTES = {est: {cfg["codigo"] for cfg in SUBTOTALES.values() if cfg["estado"] == est} for est in ("ESF", "ERI", "EFE")}
-CORTES["EFE"] |= {cfg["codigo"] for cfg in IDENTIDADES_EFE.values()} | {v[0] for v in LINEAS_EFE.values()}
+CORTES = estructura.cortes()
 
 
 def analizar_fondo(renglones, xml, espaciadas, ocr, anio=None):
@@ -446,6 +367,29 @@ def clasificar(df):
 
 
 
+def segunda_lectura(c):
+    """Lectura por codigo (motor, D-CU19): si la suma por codigo con el signo impreso cuadra con el mismo
+    subtotal impreso, el no-suma por posicion es lectura nuestra (el corte tomo un renglon de mas o de
+    menos). Solo baja lo que el 04c contaria como error: probable_error* salvo el total igual al XML sin
+    una linea distinta (eso ya queda en revisar). Revision: 12 de 12 en la muestra eran lectura del 03b o
+    signo; ninguna linea real quedo fuera de la suma por codigo."""
+    from motor import hechos, lecturas
+    if c.empty:
+        return c
+    lec = lecturas.dos_lecturas(hechos.pdf(reconstruir=True))
+    c = c.merge(lec[["rut", "anio", "columna", "subtotal", "total_cod", "suma_cod", "cuadra_cod"]],
+                on=["rut", "anio", "columna", "subtotal"], how="left")
+    mismo_total = (c["total_cod"].abs() - c["subtotal_pdf"].abs()).abs() <= TOL
+    linea = c["clase"].astype(str).str.contains("linea_distinta|linea_no_sumada|tipeo")
+    error = (c["clase"].astype(str).str.startswith("probable_error") & ~c["clase"].astype(str).str.startswith("probable_error_rotulo")
+             & (~c["igual_xml"].fillna(False).astype(bool) | linea))
+    baja = error & c["cuadra_cod"].fillna(False).astype(bool) & mismo_total
+    c.loc[baja, "clase_detalle"] = c.loc[baja, "clase"]
+    c.loc[baja, "clase"] = "probable_lectura_codigo"
+    print(f"segunda lectura (por codigo): {int(baja.sum())} no-suma de error a lectura")
+    return c.drop(columns=["total_cod", "cuadra_cod"])
+
+
 def main():
     res = pd.read_csv(DIR_PROC / "cruce_resumen.csv", dtype={"rut": str})
     enc = pd.read_csv(DIR_PROC / "encabezados.csv", dtype={"rut": str})
@@ -472,11 +416,6 @@ def main():
         c = c.copy()
         c["estado_fin"] = asignar_secciones(c["codigo"].tolist())     # orden del XML
         renglones, paginas = leer_y_emparejar(coords, r.paginas_estados, c)
-        for est, rs in renglones.items():
-            renglones_out += [dict(rut=r.rut, anio=r.anio, estado=est, pagina=q["pagina"], glosa=q["glosa"],
-                                   actual=q["actual"], anterior=q["anterior"], codigo=q.get("codigo"),
-                                   coincide=q.get("coincide"), metodo=q["metodo"], rotulo=q.get("rotulo"),
-                                   glosa_de=q.get("glosa_de")) for q in rs]
         sx = c[c["serie"].isna()]
         xml = {(ctx, k): v for ctx, k, v in zip(sx["contexto"], sx["codigo"], sx["valor"])}
         # Pagina "espaciada": mas de la mitad de las palabras son de 1 caracter (letras y digitos
@@ -489,13 +428,23 @@ def main():
                 espaciadas.add(p)
             if pg.get("origen") == "ocr":
                 ocr.add(p)
+        # renglones con la pagina OCR / espaciada: el 03c y los hechos del PDF no vuelven a leer el PDF
+        for est, rs in renglones.items():
+            renglones_out += [dict(rut=r.rut, anio=r.anio, estado=est, pagina=q["pagina"], glosa=q["glosa"],
+                                   actual=q["actual"], anterior=q["anterior"], codigo=q.get("codigo"),
+                                   coincide=q.get("coincide"), metodo=q["metodo"], rotulo=q.get("rotulo"),
+                                   glosa_de=q.get("glosa_de"), monto_de=q.get("monto_de"), monto_de_vecino=q.get("monto_de_vecino"), codigo_plantilla=q.get("codigo_plantilla"),
+                                   formato=q.get("formato"), pagina_repetida=q.get("pagina_repetida"), ocr=q["pagina"] in ocr,
+                                   espaciada=q["pagina"] in espaciadas) for q in rs]
         for f in analizar_fondo(renglones, xml, espaciadas, ocr, int(r.anio)):
             filas.append({"rut": r.rut, "anio": r.anio, "nombre_agf": r.nombre_agf, "moneda": r.moneda, **f})
 
     df = pd.DataFrame(filas)
+    exigir("03b", df.loc[df["ubicado"] == True, ["rut", "anio"]].drop_duplicates().shape[0] if len(df) else 0,
+           len(ok), "fondo-anio con algun subtotal ubicado")
     df.to_csv(DIR_PROC / "estructura_efe.csv", index=False, encoding="utf-8-sig")
     pd.DataFrame(renglones_out).to_csv(DIR_PROC / "renglones_pdf.csv", index=False, encoding="utf-8-sig")
-    cand = clasificar(df)
+    cand = segunda_lectura(clasificar(df))
     cand.to_csv(DIR_PROC / "estructura_efe_no_suma.csv", index=False, encoding="utf-8-sig")
 
     # --- Consola ---

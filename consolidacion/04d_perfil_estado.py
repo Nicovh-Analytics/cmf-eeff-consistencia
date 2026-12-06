@@ -7,7 +7,8 @@ plantillas dificiles parece mas limpia porque se lee menos. Aqui cada fondo-anio
 actual del PDF de ese anio) tiene un estado por peldano: si / no / no_evaluable.
 
   documento      el PDF es del fondo y periodo, y trae estados (03f)
-  entidades      se ubicaron los subtotales y lineas clave del estado (03b, 03c; ECP: bloque del 03d)
+  entidades      se ubicaron los subtotales y lineas clave del estado (03b, 03c; ECP: bloque confiable del 03d,
+                 o con la columna Total verificable aunque las series no sumen; si no, no_evaluable)
   suma           cada subtotal suma sus lineas en el PDF (03b; ECP: identidades del 03d)
   entre_estados  identidades con otros estados del mismo PDF (03c)
   file           el PDF dice lo mismo que el XML (03b; ECP: coincidencia del bloque con el XML)
@@ -28,6 +29,7 @@ import sys
 import pandas as pd
 
 from config import CMF_HOME, nombres_agf
+from comun.partes import es_contenido_nota
 
 P = CMF_HOME / "procesado"
 ESTADOS = ["ESF", "ERI", "EFE", "ECP"]
@@ -94,9 +96,21 @@ def main():
     nc = leer("ecp_no_cuadra.csv", usecols=["rut", "anio", "columna", "clase"])
     err_ecp = set(map(tuple, nc[(nc["columna"] == "actual") & nc["clase"].str.startswith("probable_error")
                                & (nc["clase"] != "probable_error_xml")][["rut", "anio"]].values))
-    b["entidades"] = b["confiable"].map({True: "si", False: "no"})
+    # Bloque no confiable (alguna fila no suma sus series al Total). Si su columna Total cuadra en todos sus
+    # chequeos (transacciones, evolucion) y coincide con el XML en >= 50% de las filas, el Total verifica el
+    # estado aunque las series no sumen (diag_ecp_confiable.py: 436 de 639 bloques no confiables; las series quedan sin
+    # verificar). Si no, es lectura que no se pudo verificar: no_evaluable (no es un "no": no hay error encontrado).
+    ch = leer("ecp_chequeos.csv", usecols=["rut", "anio", "columna", "es_total", "dif"], low_memory=False)
+    ch = ch[(ch["columna"] == "actual") & ch["es_total"].astype(str).str.lower().isin(["true", "1"])]
+    tot = ch.assign(ok=ch["dif"].abs() <= 2).groupby(["rut", "anio"])["ok"].all()
+    coinc = pd.to_numeric(b["coincide"], errors="coerce").fillna(0)
+    b["total_sirve"] = [bool(tot.get((r, a), False)) and c >= 0.5 for r, a, c in zip(b["rut"], b["anio"], coinc)]
+    leido = b["confiable"] | b["total_sirve"]
+    b["entidades"] = leido.map({True: "si", False: "no_evaluable"})
     b["suma"] = ["no_evaluable" if not c else ("no" if (r, a) in err_ecp else "si")
-                 for r, a, c in zip(b["rut"], b["anio"], b["confiable"])]
+                 for r, a, c in zip(b["rut"], b["anio"], leido)]
+    print(f"ECP: bloques actuales {len(b)}; confiables {int(b['confiable'].sum())}; no confiables con el Total "
+          f"verificable {int((~b['confiable'] & b['total_sirve']).sum())}")
     b["file"] = b["coincide"].map(lambda x: "no_evaluable" if pd.isna(x) else ("si" if x >= 1 else "no"))
     ecp = b.set_index(K)[["entidades", "suma", "file"]]
 
@@ -144,8 +158,9 @@ def main():
     t.loc[t["entidades"] == "no_evaluable", ["suma", "entre_estados"]] = "no_evaluable"
 
     # errores del 04c por documento-anio y estado raiz (cualquier columna)
-    cu = leer("casos_unicos.csv", usecols=["rut", "anio_doc", "estado_raiz", "tipo"])
-    cu = cu[cu["tipo"].astype(str).str.startswith("error")]
+    cu = leer("casos_unicos.csv", usecols=["rut", "anio_doc", "estado_raiz", "linea_raiz", "tipo"])
+    # parte 1 (D-CU35): los errores del contenido de las notas (Circular 1990, cuotas) no cuentan en las celdas
+    cu = cu[cu["tipo"].astype(str).str.startswith("error") & ~es_contenido_nota(cu)]
     n_err = cu.groupby(["rut", "anio_doc", "estado_raiz"]).size()
     n_err.index.names = K
     t["errores"] = n_err.reindex(t.index).fillna(0).astype(int)
@@ -156,6 +171,21 @@ def main():
     evalua = (t[pel] != "no_evaluable")
     posibles = pd.Series(len(pel), index=t.index).where(t.index.get_level_values("estado") != "ECP", len(pel) - 2)
     t["cobertura"] = (evalua.sum(axis=1) / posibles).clip(upper=1).round(3)
+    # cobertura de lo aplicable: sin PDF del anio siguiente no hay comparativo y sin XML del anio siguiente no
+    # hay continuidad (ultimo anio, fondo que se liquida). Esa celda se analizo igual; esos peldanos no le
+    # aplican y salen del denominador (cobertura.py: causa "estructural", 2,99 puntos).
+    con_pdf = set(zip(base["rut"], base["anio"]))
+    ex = leer("encabezados.csv", usecols=["rut", "anio"])
+    con_xml = set(zip(ex["rut"], ex["anio"]))
+    idx = t.index.to_frame(index=False)
+    sin_comp = pd.Series([(r, a + 1) not in con_pdf and e != "ECP" for r, a, e in
+                          zip(idx["rut"], idx["anio"], idx["estado"])], index=t.index)
+    sin_cont = pd.Series([(r, a + 1) not in con_xml for r, a in zip(idx["rut"], idx["anio"])], index=t.index)
+    aplica = evalua.copy()
+    aplica.loc[sin_comp, "comparativo"] = False
+    aplica.loc[sin_cont, "continuidad"] = False
+    posibles_ap = posibles - sin_comp.astype(int) - sin_cont.astype(int)
+    t["cobertura_aplicable"] = (aplica.sum(axis=1) / posibles_ap.where(posibles_ap > 0)).clip(upper=1).round(3)
     # senales de lectura en la celda (cualquier etapa, columna actual del documento de ese anio)
     sa = leer("casos_unicos_senales.csv", usecols=["rut", "anio_doc", "columna", "estado", "clase"])
     sa = sa[(sa["clase"] == "lectura") & (sa["columna"] == "actual")].rename(columns={"anio_doc": "anio"})

@@ -974,3 +974,393 @@ El marco general es la localizacion de errores de Fellegi-Holt (1976): el minimo
 **Documento.** En las carpetas con varios PDF (estados financieros, dictamen y declaracion) el pipeline toma siempre los estados financieros con notas. Los PDF con solo la opinion del auditor son lo que subio la AGF, no un error de seleccion.
 
 **Pendiente.** Paso 4 del protocolo (linea por linea contra el XML y el comparativo t+1, para separar linea mal impresa de linea mal leida); ECP en el arbol (via 03d); Fellegi-Holt si `revisar` crece; tipo de opinion del dictamen como variable.
+
+### D-CU18. Precision final de los errores del 04c (2026-11-24)
+
+**Diseno.** Tres muestras aleatorias, estratificadas por tipo, sobre el conteo de su momento. La precision se mide como "el error esta en el documento que dice el tipo" (error_PDF confirmado en el PDF, error_XML en el XML; continuidad acepta cualquiera de los dos). Un caso revisado que sigue existiendo hoy con el mismo tipo conserva su veredicto; los que se fueron (corregidos o reclasificados) no cuentan. Estimador estratificado con los tamanos de hoy.
+
+**Tercera muestra (semilla 20261124): la cifra sin sesgo.** 25 casos nuevos (10 error_PDF, 15 error_XML, cargada al XML que era el estrato mas incierto), revisados en una sola pasada con la localizacion del 03g a la vista y sin volver sobre ningun veredicto.
+
+| tipo | revisados | confirmados | IC 95% (Wilson) |
+|---|---|---|---|
+| error_PDF | 10 | 10 | 72-100% |
+| error_XML | 15 | 15 | 80-100% |
+| total | 25 | 25 | 87-100% |
+
+**Las tres muestras juntas** (122 casos que siguen siendo errores hoy, de 139 revisados):
+
+| tipo | errores | revisados | confirmados | precision | IC 95% |
+|---|---|---|---|---|---|
+| error_PDF | 234 | 68 | 66 | 97% | 90-99% |
+| error_XML | 91 | 41 | 39 | 95% | 84-99% |
+| error_continuidad | 25 | 13 | 13 | 100% | 77-100% |
+| **total** | **350** | **122** | | **96,8% (+-2,6)** | ~339 confirmados |
+
+Error real en algun documento (sea o no el que dice el tipo): 97,4%.
+
+**Lo que se declara junto con la cifra.**
+- En las muestras 1 y 2 se volvieron a mirar casos no confirmados (nunca los confirmados), lo que solo puede subir la cifra. Los veredictos que cambiaron se cambiaron por una suma verificada en el PDF (tres casos), con el protocolo de D-CU17. Sin esos cambios la combinada es 94,2% (PDF 94%, XML 93%). La tercera muestra, sin repaso, da 25 de 25.
+- El limite inferior del XML (84%) es ancho: 41 casos revisados.
+- No confirmados: 2 del PDF y 2 del XML son diferencias de presentacion entre PDF y XML sin un documento demostrablemente malo (una linea en uno y no en el otro, montos chicos) o criterio de distribucion; 1 error_XML esta en el PDF (un caso).
+
+**Conteo (no precision).** La revision muestra errores de origen contados mas de una vez: el mismo problema en dos celdas del mismo documento (un ESF comparativo completo mal), un descuadre arrastrado por varios anios (un ECP por serie), o un error del PDF heredado por el XML. Son errores reales (la precision no cambia), pero el conteo por celda sobrestima los errores de origen. Pendiente: agrupar por causa (con la fila desplazada recurrente de D-CU16).
+
+### D-CU19. Motor de reglas (v2): catalogo, hechos y dos lecturas independientes del PDF (2026-11-25)
+
+**Arquitectura.** Las reglas contables pasan a ser datos y no codigo:
+- `catalogo/fm/reglas.csv` y `conceptos.csv`: 26 reglas activas (20 del generador oficial de la CMF, 3 cruces entre estados y 3 de continuidad) y los 88 codigos del modelo con estado, orden, clave corta, signo oficial y glosa. `catalogo/extraer_oficial.py` los saca de la planilla generadora (cifrada con la clave de solo lectura de Excel; se guarda como .xlsx) y las pruebas comparan el catalogo contra esa extraccion. Dos reglas oficiales del ECP (distribucion = efectivo + cuotas; despues = antes + distribucion) quedan inactivas hasta medirlas.
+- `motor/hechos.py`: una tabla larga por documento (`hechos_xml.parquet`, 1.078.117 cifras del ultimo envio; `hechos_pdf.parquet`, 438.862 cifras de los renglones con codigo del lector).
+- `motor/reglas.py`: evalua las reglas del catalogo por columna, entre columnas, o sobre cifras sueltas (`evaluar`).
+El 07, el 03b (subtotales) y el 03c (identidades) leen las reglas del catalogo; cada migracion se verifico identica a la anterior (prueba de equivalencia y diff contra la foto sin cambios).
+
+**Hallazgos de la planilla oficial.** El EFE indirecto no tiene formula para el aumento neto (se digita): la regla operacion + financiamiento = aumento es del proyecto. El codigo del saldo final del EFE indirecto viene con un espacio al final en la propia planilla: es el origen de los 76 XML con ese espacio (hallazgo 4 del README).
+
+**Medicion: reglas sobre los hechos del PDF contra el 03b y el 03c.** El motor toma el mismo subtotal impreso en el 100% de los casos. Acuerdo con el 03c: 99,99% (26.171 identidades) usando el signo oficial en las partes (el PDF imprime signos de presentacion: gastos sin parentesis). Acuerdo con el 03b: 99,45% (70.588 subtotales). Los desacuerdos tienen dos causas independientes: el 03b suma por POSICION y falla cuando el corte del bloque se equivoca (un numero de nota, el titulo, el bloque vecino); el motor suma por CODIGO y falla cuando el emparejador no asigno el codigo (293 casos). En una muestra de 12 de los 89 donde el 03b no cuadra y el motor si, ninguno era una linea real que el motor dejara fuera: 5 eran sumas de mas del 03b, 4 una linea con el signo invertido (lectura o formato) y 3 el signo del subtotal. Consecuencia para el lector: dos lecturas independientes; si alguna cuadra no es error, si ninguna cuadra es candidato y va al arbol del 03g.
+
+**Regla 1 (03c): el resultado con el signo invertido es error del PDF.** Si todos los terminos de una identidad son iguales al XML en valor absoluto, el XML cuadra y el total (utilidad, activo neto) tiene el signo contrario al XML, el PDF informa el resultado al reves. Antes quedaba como `revisar_signo` (fuera del conteo). Verificado 2 de 2: dos ERI, con el resultado correcto en el ECP del mismo PDF y corregidos al anio siguiente.
+
+**Regla 2 (04c): la suma por codigo baja lecturas del 03b.** Si la suma por codigo con el SIGNO IMPRESO cuadra con el mismo subtotal impreso que leyo el 03b, la senal del 03b baja a lectura; si el error es real lo ven otras etapas y el caso se mantiene (un EFE corregido al anio siguiente). Solo con el signo impreso: con el signo oficial tambien "cuadraria" un saldo inicial negativo mal impreso (un error confirmado de D-CU16), que es una cifra mala y no presentacion. Cambia 1 caso (un total de ingresos que si suma).
+
+**Efecto.** Errores 350 -> 351 (+2 regla 1, -1 regla 2); fondo-anio con error 281 -> 283 (6,3%); celdas con error 298 -> 299 (1,68%); los grupos de AGF no cambian.
+
+**Resguardo.** Un error de programacion en la regla 1 (una variable que pisaba el diccionario de subtotales) hizo que el 03c evaluara 1 fondo-anio de 4.400; la cadena siguio y el 04 se cayo al final. El 03b, el 03c y el 03d se autochequean: si evaluan menos del 90% de su universo se detienen antes de escribir sus salidas (`comun/autochequeo.py`). La foto de comparacion cubre ahora tambien el 07, el 03g, el 04d y las cifras de portada.
+
+**Pendiente.** Lector con estructura (que renglones forman cada subtotal) para pasar el 03b al motor con las dos lecturas; regla de error de origen (un error arrastrado cuenta una vez); observaciones de formato (parentesis sin pareja) como categoria propia.
+
+### D-CU20. Emparejador sin el XML como arbitro (E7) (2026-11-25)
+
+**Cambio.** Hasta v1 el emparejador asignaba a cada renglon del PDF el codigo del XML cuyo MONTO calzaba: el XML era arbitro de lo que decia el PDF. Un XML con dos cuentas cruzadas quedaba invisible (el renglon tomaba el codigo de la otra cuenta y "coincidia"). En v2 la glosa decide entre los codigos del catalogo (vocabulario de `conceptos.csv`, un concepto por renglon via `canon`); el XML solo desempata glosas de igual puntaje y queda como TESTIGO: si todos los montos de un renglon son los de otra cuenta del XML, se marca (`monto_de`; `monto_de_vecino` si es la cuenta del renglon de al lado sin montos). La salida usa el codigo canonico y guarda el sinonimo de la plantilla en `codigo_plantilla`.
+
+**Reglas nuevas.** Por posicion: un renglon sin codigo toma la unica cuenta que falta entre sus vecinos en el orden de la plantilla (parecido >= 0,6; filtro por metodo directo/indirecto del EFE; los titulos terminados en ":" y las glosas con forma de total solo toman totales). Resguardos: paginas nucleo (no notas), paginas repetidas (el mismo estado impreso dos veces) y texto duplicado. Glosario con `puntaje` (0,95 para las variantes "corriente" de total activo/pasivo; exclusiones como "activo neto" en total activo).
+
+**Casos que lo motivaron.** un fondo (su unico total era "Total activo corriente"), un fondo (EFE impreso dos veces; regla de empate que asignaba el mismo codigo dos veces), un fondo (titulo con montos que tomaba dividendos), notas en 2011 y 2017 (asignaciones sueltas por posicion).
+
+**Consecuencia: cruces de v1 que eran del emparejador.** Tres "cruces del XML" anotados en la revision de v1 (tres fondo-anio) no existen en los datos: XML y PDF coinciden cifra por cifra, tambien en el comparativo del anio siguiente. Eran lecturas del emparejador de v1 (rotulo "despues" impreso dos veces; "Total activo neto" tomado como total activo). Queda el rotulo repetido como presentacion.
+
+### D-CU21. Formato de presentacion contra el modelo CMF (03h) y la glosa contradictoria del modelo (2026-11-26)
+
+**Categoria propia.** Un hallazgo de formato no cambia ninguna cifra: dice como se presento. El 03h lo mide por renglon (`formato.csv`), por fondo-anio (`formato_fondo.csv`, con la adherencia: parecido medio 0-1 de cada glosa con la oficial de su cuenta) y por AGF y anio (`formato_agf.csv`). Tipos: parentesis, miles, decimal, signo_modelo, signo_mixto, rotulo_otra_cuenta, redaccion_ambigua, monto_desalineado (y por columna), monto_sin_glosa, intercambio, monto_cruzado, titulo_otro_estado, pagina_repetida, glosa_desactualizada, glosa_contradictoria. IFRS (NIC 1 / NIC 7) queda como contraste posterior.
+
+**Decisiones de medicion.** El "(+)" del modelo dice como suma la cuenta, no que no pueda ser negativa: el primer `signo_modelo` marcaba 94% de los fondo-anio. Queda para el ESF (todo (+)) y, en ERI y EFE, `signo_mixto`: en el mismo estado unas cuentas (-) impresas negativas y otras positivas, la minoria es hallazgo; si todas van positivas es la convencion de la AGF (`sin_signo`). Rotulo de otra cuenta solo si la glosa es casi la oficial de la otra cuenta (>= 0,85) Y dice la palabra que la distingue ("antes"/"despues", "financiamiento"/"operacion"); si no, `redaccion_ambigua` (glosas cortadas que sirven a las dos).
+
+**La glosa contradictoria esta en el propio modelo.** La glosa oficial de `OtrosIngresosDeOperacion` es "Otros ingresos de operacion pagados (+)": un ingreso "pagado" no deja ver si es cobro o pago (NIC 7.18(a) pide cobros y pagos brutos por separado). Es la unica del modelo que mezcla direcciones. La copian 1.016 de 3.680 fondo-anio que imprimen la cuenta (27,6%), en 11 de 26 AGF. Es un hallazgo del MODELO (una fila en la portada), no un caso por cada fondo-anio que la copia. La redaccion propia contradictoria si es caso de la AGF (`inconsistencia_presentacion`): "Otros gastos de operacion percibidos" (una AGF). Regla: sustantivo de una direccion con participio de la otra; "pagos de capital (cupones) ... recibidos" no es contradiccion (el pago lo hace el emisor): "pagos", dividendos e intereses no tienen direccion propia.
+
+**Efecto en el 03j.** Un cruce de montos en una cuenta con glosa contradictoria (en t o en el anio vecino que sirve de testigo) no es error del XML: el cruce es efecto de la glosa (un fondo-anio: el XML de 2017 y el de 2018 eligen cuentas distintas para la misma cifra porque el PDF la llama "otros ingresos ... pagados"; revision: las glosas no sirven para decidir).
+
+### D-CU22. Testigo externo: el envio diario de la AGF a la CMF (03i) (2026-11-25)
+
+**Fuente.** La cartola diaria por fondo de la CMF (lo que cada AGF informa a diario: valor cuota, cuotas, patrimonio por serie, participes, remuneraciones y el activo total del fondo), bajada a mano al 31-dic de cada anio (tiene captcha). No la encontramos en la API publica de la CMF. Se compara contra el ESF: activo neto (suma del patrimonio de las series) y total activo; ademas el cierre del ECP por serie y la coherencia cuotas x valor cuota. La escala (pesos vs miles) se deduce por fondo-anio como potencia de 10.
+
+**Uso como arbitro (solo activo neto, salvo XML).** Si el envio coincide con uno de los dos documentos y no con el otro, dice de que lado esta el error:
+- XML distinto del PDF y del envio -> error del XML (un fondo-anio, confirmado).
+- PDF distinto, activo neto, por menos de 1% -> error del PDF (un fondo-anio, confirmado). Con 1% o mas, o el PDF en 0, es lectura nuestra (2011: ESF de tres columnas).
+- PDF distinto en el total activo -> revisar: dos PDF de 2011 no traen los estados (solo notas) y se leyo el total de la cartera de una nota; ademas el total activo del envio no siempre es el de los EEFF (definicion).
+- PDF = XML y distinto del envio (activo neto) -> `difiere_envio_diario` (16 fondo-anio): ajuste posterior al cierre o error en uno de los dos lados (un fondo-anio: los EEFF informan como activo neto el activo total del envio; la diferencia son los pasivos del envio).
+
+**Pendiente.** Las 113 series con 1% o mas de diferencia y los otros 15 `difiere_envio_diario`.
+
+### D-CU23. Cruces de cuentas (03j), monto en otra linea y error de origen (04e) (2026-11-26)
+
+**Cruces (03j).** Una cifra del PDF que no es la de su cuenta en el XML y si la de UNA otra cuenta del mismo estado y columna (> 10; no linea contra total; no montos corridos). El cruce espejo del 04 no lo ve (las dos cifras estan en los dos documentos). De que lado esta lo dicen los documentos del anio vecino (comparativo de t+1 para el actual, cierre de t-1 para el anterior) y las identidades:
+- XML: el PDF de t y los dos documentos del anio vecino ponen la cifra en a; el XML de t es el unico distinto -> error del XML (bajo la materialidad, inmaterial).
+- PDF: el PDF del anio vecino la pone donde el XML de t -> presentacion (`cruce_pdf`).
+- persistente: cada documento igual a si mismo en el anio vecino: la glosa del PDF y la cuenta del XML difieren de forma estable -> presentacion (`cruce_persistente`; un fondo, confirmado; o el glosario).
+- La identidad solo vota por el XML (con la lectura del PDF fallan menos reglas). Que fallen mas no dice nada en un cruce de un solo lado: la primera version votaba "PDF" en 524 de 567 filas por eso.
+Resultado: 831 cruces en 712 celdas; lado XML 144 celdas -> 114 casos de error del XML que solo ve el 03j. Revision de 5: tres confirmados, uno el XML siguio un desfase visual del PDF (nota "05-07-30" partida), uno indeterminado (glosas; ver D-CU21). un caso de la revision de v1 sale del lado XML. Precision del estrato: muestra v2.
+
+**Monto en otra linea (error de ubicacion).** Revision 2026-11-26: un monto impreso en la linea de otra cuenta es error del PDF aunque la cifra este bien y los totales cuadren: dos lineas del estado informan un monto que no es el suyo. Subtipo `ubicacion` en `casos_unicos.csv`, separado de las cifras mal calculadas; la glosa de otra cuenta con su monto correcto, el titulo de otro estado y el formato siguen siendo presentacion. Formas: desalineado completo (un fondo) y en una columna: la celda de la cuenta vacia y su monto (el del XML) en el renglon vecino (dos fondo-anio, confirmados). 16 casos. Dos resguardos aprendidos:
+- El guion (0) cuenta como celda vacia SOLO entre una linea y un subtotal/total. Entre dos lineas, con una en guion, un monto corrido y dos cuentas cruzadas se ven igual: la primera version convirtio en error del PDF unos 300 cruces que el 03j daba al XML (entre ellos dos confirmados del XML).
+- Un total que el XML trae en 0 con su cifra en una linea no es del PDF (un fondo-anio: total activo 0 en el XML y el total en otros activos).
+Pendiente: el patron del EFE "saldo inicial en blanco y su monto en diferencias de cambio" (cuatro fondos): puede ser plantilla o el lector (glosa de dos lineas).
+Monto sin glosa (presentacion): renglon con montos y sin texto que el total suma (7; uno).
+
+**Error de origen (04e).** Un error impreso una vez reaparece en otras celdas con la misma diferencia (el subtotal que lo arrastra, el XML que lo copio, el comparativo del anio siguiente, la continuidad). Se unen casos de celdas distintas con la misma |dif| (+-2; dentro del mismo documento y columna, +-0,5%: la cadena de subtotales suma redondeos) por cuatro vias: PDF->XML, t->t+1, dentro del documento y entre documentos. Cada grupo conexo es un error de origen; el origen es el caso mas temprano (anio, comparativo antes que actual, PDF antes que XML, linea antes que total y, entre subtotales, el componente antes que el agregado: un EFE financiamiento -> aumento neto). Solo diferencias > 10.
+
+**Cifras al 2026-11-26 (antes de la muestra v2).** Errores 476 (error_PDF 251, de ellos 16 de ubicacion; error_XML 202, de ellos 114 solo del 03j; continuidad 23); errores de origen 443 (33 con efectos); fondo-anio con error 397 (8,8%); celdas con error 2,35%. Desde v1 (351 errores, 1,68%) la suba viene casi entera de los cruces del XML que v1 no podia ver.
+
+### D-CU20. Emparejador sin el XML como arbitro (E7) (2026-11-25)
+
+**Cambio.** Hasta v1 el emparejador asignaba a cada renglon del PDF el codigo del XML cuyo MONTO calzaba: el XML era arbitro de lo que decia el PDF. Un XML con dos cuentas cruzadas quedaba invisible (el renglon tomaba el codigo de la otra cuenta y "coincidia"). En v2 la glosa decide entre los codigos del catalogo (vocabulario de `conceptos.csv`, un concepto por renglon via `canon`); el XML solo desempata glosas de igual puntaje y queda como TESTIGO: si todos los montos de un renglon son los de otra cuenta del XML, se marca (`monto_de`; `monto_de_vecino` si es la cuenta del renglon de al lado sin montos). La salida usa el codigo canonico y guarda el sinonimo de la plantilla en `codigo_plantilla`.
+
+**Reglas nuevas.** Por posicion: un renglon sin codigo toma la unica cuenta que falta entre sus vecinos en el orden de la plantilla (parecido >= 0,6; filtro por metodo directo/indirecto del EFE; los titulos terminados en ":" y las glosas con forma de total solo toman totales). Resguardos: paginas nucleo (no notas), paginas repetidas (el mismo estado impreso dos veces) y texto duplicado. Glosario con `puntaje` (0,95 para las variantes "corriente" de total activo/pasivo; exclusiones como "activo neto" en total activo).
+
+**Casos que lo motivaron.** un fondo (su unico total era "Total activo corriente"), un fondo (EFE impreso dos veces; regla de empate que asignaba el mismo codigo dos veces), un fondo (titulo con montos que tomaba dividendos), notas en 2011 y 2017 (asignaciones sueltas por posicion).
+
+**Consecuencia: cruces de v1 que eran del emparejador.** Tres "cruces del XML" anotados en la revision de v1 (tres fondo-anio) no existen en los datos: XML y PDF coinciden cifra por cifra, tambien en el comparativo del anio siguiente. Eran lecturas del emparejador de v1 (rotulo "despues" impreso dos veces; "Total activo neto" tomado como total activo). Queda el rotulo repetido como presentacion.
+
+### D-CU21. Formato de presentacion contra el modelo CMF (03h) y la glosa contradictoria del modelo (2026-11-26)
+
+**Categoria propia.** Un hallazgo de formato no cambia ninguna cifra: dice como se presento. El 03h lo mide por renglon (`formato.csv`), por fondo-anio (`formato_fondo.csv`, con la adherencia: parecido medio 0-1 de cada glosa con la oficial de su cuenta) y por AGF y anio (`formato_agf.csv`). Tipos: parentesis, miles, decimal, signo_modelo, signo_mixto, rotulo_otra_cuenta, redaccion_ambigua, monto_desalineado (y por columna), monto_sin_glosa, intercambio, monto_cruzado, titulo_otro_estado, pagina_repetida, glosa_desactualizada, glosa_contradictoria. IFRS (NIC 1 / NIC 7) queda como contraste posterior.
+
+**Decisiones de medicion.** El "(+)" del modelo dice como suma la cuenta, no que no pueda ser negativa: el primer `signo_modelo` marcaba 94% de los fondo-anio. Queda para el ESF (todo (+)) y, en ERI y EFE, `signo_mixto`: en el mismo estado unas cuentas (-) impresas negativas y otras positivas, la minoria es hallazgo; si todas van positivas es la convencion de la AGF (`sin_signo`). Rotulo de otra cuenta solo si la glosa es casi la oficial de la otra cuenta (>= 0,85) Y dice la palabra que la distingue ("antes"/"despues", "financiamiento"/"operacion"); si no, `redaccion_ambigua` (glosas cortadas que sirven a las dos).
+
+**La glosa contradictoria esta en el propio modelo.** La glosa oficial de `OtrosIngresosDeOperacion` es "Otros ingresos de operacion pagados (+)": un ingreso "pagado" no deja ver si es cobro o pago (NIC 7.18(a) pide cobros y pagos brutos por separado). Es la unica del modelo que mezcla direcciones. La copian 1.016 de 3.680 fondo-anio que imprimen la cuenta (27,6%), en 11 de 26 AGF. Es un hallazgo del MODELO (una fila en la portada), no un caso por cada fondo-anio que la copia. La redaccion propia contradictoria si es caso de la AGF (`inconsistencia_presentacion`): "Otros gastos de operacion percibidos" (una AGF). Regla: sustantivo de una direccion con participio de la otra; "pagos de capital (cupones) ... recibidos" no es contradiccion (el pago lo hace el emisor): "pagos", dividendos e intereses no tienen direccion propia.
+
+**Efecto en el 03j.** Un cruce de montos en una cuenta con glosa contradictoria (en t o en el anio vecino que sirve de testigo) no es error del XML: el cruce es efecto de la glosa (un fondo-anio: el XML de 2017 y el de 2018 eligen cuentas distintas para la misma cifra porque el PDF la llama "otros ingresos ... pagados"; revision: las glosas no sirven para decidir).
+
+### D-CU22. Testigo externo: el envio diario de la AGF a la CMF (03i) (2026-11-25)
+
+**Fuente.** La cartola diaria por fondo de la CMF (lo que cada AGF informa a diario: valor cuota, cuotas, patrimonio por serie, participes, remuneraciones y el activo total del fondo), bajada a mano al 31-dic de cada anio (tiene captcha). No la encontramos en la API publica de la CMF. Se compara contra el ESF: activo neto (suma del patrimonio de las series) y total activo; ademas el cierre del ECP por serie y la coherencia cuotas x valor cuota. La escala (pesos vs miles) se deduce por fondo-anio como potencia de 10.
+
+**Uso como arbitro (solo activo neto, salvo XML).** Si el envio coincide con uno de los dos documentos y no con el otro, dice de que lado esta el error:
+- XML distinto del PDF y del envio -> error del XML (un fondo-anio, confirmado).
+- PDF distinto, activo neto, por menos de 1% -> error del PDF (un fondo-anio, confirmado). Con 1% o mas, o el PDF en 0, es lectura nuestra (2011: ESF de tres columnas).
+- PDF distinto en el total activo -> revisar: dos PDF de 2011 no traen los estados (solo notas) y se leyo el total de la cartera de una nota; ademas el total activo del envio no siempre es el de los EEFF (definicion).
+- PDF = XML y distinto del envio (activo neto) -> `difiere_envio_diario` (16 fondo-anio): ajuste posterior al cierre o error en uno de los dos lados (un fondo-anio: los EEFF informan como activo neto el activo total del envio; la diferencia son los pasivos del envio).
+
+**Pendiente.** Las 113 series con 1% o mas de diferencia y los otros 15 `difiere_envio_diario`.
+
+### D-CU23. Cruces de cuentas (03j), monto en otra linea y error de origen (04e) (2026-11-26)
+
+**Cruces (03j).** Una cifra del PDF que no es la de su cuenta en el XML y si la de UNA otra cuenta del mismo estado y columna (> 10; no linea contra total; no montos corridos). El cruce espejo del 04 no lo ve (las dos cifras estan en los dos documentos). De que lado esta lo dicen los documentos del anio vecino (comparativo de t+1 para el actual, cierre de t-1 para el anterior) y las identidades:
+- XML: el PDF de t y los dos documentos del anio vecino ponen la cifra en a; el XML de t es el unico distinto -> error del XML (bajo la materialidad, inmaterial).
+- PDF: el PDF del anio vecino la pone donde el XML de t -> presentacion (`cruce_pdf`).
+- persistente: cada documento igual a si mismo en el anio vecino: la glosa del PDF y la cuenta del XML difieren de forma estable -> presentacion (`cruce_persistente`; un fondo, confirmado; o el glosario).
+- La identidad solo vota por el XML (con la lectura del PDF fallan menos reglas). Que fallen mas no dice nada en un cruce de un solo lado: la primera version votaba "PDF" en 524 de 567 filas por eso.
+Resultado: 831 cruces en 712 celdas; lado XML 144 celdas -> 114 casos de error del XML que solo ve el 03j. Revision de 5: tres confirmados, uno el XML siguio un desfase visual del PDF (nota "05-07-30" partida), uno indeterminado (glosas; ver D-CU21). un caso de la revision de v1 sale del lado XML. Precision del estrato en la muestra v2: 25 de 25 (IC 95% 87-100%).
+
+**Monto en otra linea (error de ubicacion).** Revision 2026-11-26: un monto impreso en la linea de otra cuenta es error del PDF aunque la cifra este bien y los totales cuadren: dos lineas del estado informan un monto que no es el suyo. Subtipo `ubicacion` en `casos_unicos.csv`, separado de las cifras mal calculadas; la glosa de otra cuenta con su monto correcto, el titulo de otro estado y el formato siguen siendo presentacion. Formas: desalineado completo (un fondo) y en una columna: la celda de la cuenta vacia y su monto (el del XML) en el renglon vecino (dos fondo-anio, confirmados). 16 casos. Dos resguardos aprendidos:
+- El guion (0) cuenta como celda vacia SOLO entre una linea y un subtotal/total. Entre dos lineas, con una en guion, un monto corrido y dos cuentas cruzadas se ven igual: la primera version convirtio en error del PDF unos 300 cruces que el 03j daba al XML (entre ellos dos confirmados del XML).
+- Un total que el XML trae en 0 con su cifra en una linea no es del PDF (un fondo-anio: total activo 0 en el XML y el total en otros activos).
+Patron del EFE "saldo inicial con guion y su monto en diferencias de cambio" (cuatro fondo-anio): confirmado en el PDF (uno: saldo inicial "-" y 17.353, el saldo final del anio anterior, en "Diferencias de cambio"); no es el lector.
+Monto sin glosa (presentacion): renglon con montos y sin texto que el total suma (7; uno).
+
+**Error de origen (04e).** Un error impreso una vez reaparece en otras celdas con la misma diferencia (el subtotal que lo arrastra, el XML que lo copio, el comparativo del anio siguiente, la continuidad). Se unen casos de celdas distintas con la misma |dif| (+-2; dentro del mismo documento y columna, +-0,5%: la cadena de subtotales suma redondeos) por cuatro vias: PDF->XML, t->t+1, dentro del documento y entre documentos. Cada grupo conexo es un error de origen; el origen es el caso mas temprano (anio, comparativo antes que actual, PDF antes que XML, linea antes que total y, entre subtotales, el componente antes que el agregado: un EFE financiamiento -> aumento neto). Solo diferencias > 10.
+
+**Precision v2 (muestra 2026-11-27, semilla 20261126).** 60 casos sin veredicto previo, estratificados, con 25 para el estrato nuevo (error_XML que solo ve el 03j) y el resto repartido con minimo 5 por estrato; revisados en una pasada. 60 de 60 confirmados en el documento que dice el tipo. Los veredictos anteriores siguen valiendo para los casos que existen hoy con el mismo tipo (175 de 199; 24 se fueron o cambiaron de tipo con las reglas de v2). Estimador estratificado con los tamanos de hoy:
+
+| estrato | errores | revisados | confirmados | precision | IC 95% |
+|---|---|---|---|---|---|
+| error_PDF | 251 | 86 | 84 | 98% | 92-99% |
+| error_XML (etapas anteriores) | 88 | 46 | 44 | 96% | 85-99% |
+| error_XML solo del 03j | 114 | 25 | 25 | 100% | 87-100% |
+| error_continuidad | 23 | 18 | 18 | 100% | 82-100% |
+| **total** | **476** | **175** | | **98,0% (+-1,6)** | ~466 confirmados |
+
+Notas de la revision para despues: un cruce valor razonable / costo amortizado podria ser cambio de criterio de una AGF (medir si se repite en sus fondos el mismo anio); la nota explicativa de la cuenta seria un cuarto testigo del 03j (capa de notas); el total activo contra el envio diario queda en revisar (definicion distinta).
+
+**Cifras al 2026-11-27.** Errores 476 (error_PDF 251, de ellos 16 de ubicacion; error_XML 202, de ellos 114 solo del 03j; continuidad 23); errores de origen 443 (33 con efectos); fondo-anio con error 397 (8,8%); celdas con error 2,35% (418 de 17.756); precision 98,0% +-1,6 (175 revisados). AGF contra la tasa global: 3 por debajo (0,65-1,11%), 4 por encima (3,38-5,92%), 8 no se distinguen, 12 con pocas celdas. Desde v1 (350 errores, 1,68%, 96,8% +-2,6) la suba viene casi entera de los cruces del XML que v1 no podia ver.
+
+### D-CU24. Impacto de los errores: activo neto y tipo de fondo (2026-11-28)
+
+**Por que.** El conteo pesa igual un tipeo de 150 en una cuenta por cobrar que un activo neto mal informado por el 2% del fondo. Se mide cada caso contra el activo neto del fondo-anio y contra el umbral de error de valor cuota de su tipo de fondo.
+
+**Tipo de fondo (03k).** La clasificacion CMF (1 a 8) sale de la Nota 1 de los EEFF, por anio (el tipo puede cambiar): 3.567 fondo-anio de la nota, 712 del anio vecino del mismo fondo, 233 sin tipo (5%; umbral 0,50%). Resguardos aprendidos: el indice de notas del modelo CMF trae en todos los fondos la nota "Garantia fondos mutuos estructurados" (la primera corrida daba 578 fondo-anio estructurados; con el resguardo, 19, todos con "es un fondo mutuo estructurado"); estructurado e inversionistas calificados solo cuentan con frase de clasificacion; gana la glosa precedida por "es un", "se clasifica", "tipo". Verificado contra el informe de valor cuota de la CMF en un fondo (tipo 3 en todos los anios). 78 de 401 fondos cambian de tipo en el tiempo (mixto a capitalizacion o libre inversion; estructurados que al vencer pasan a deuda).
+
+**Umbrales (revision 2026-11-27, practica de la industria local).** Tipo 1 (money market) 0,10%; tipos 2 y 3 (deuda) 0,25%; tipos 4 a 8 y sin tipo 0,50%; alto en cualquier tipo desde 0,6%; diferencia operativa relevante entre la base de calculo y el valor cuota informado desde 0,01%. La CSSF 24/856 (Luxemburgo) es una cota mas laxa: 0,20 / 0,50 / 1%.
+
+**Escalas.** Nuestros errores son de lo informado, no del calculo diario del valor cuota.
+- Toca el activo neto (activo neto del ESF, todo el ECP, resultado del ERI): alto >= umbral del tipo; medio >= 0,01%; bajo el resto.
+- No lo toca (clasificacion, subtotales del EFE, cuentas cruzadas): alto >= 0,6%; medio >= umbral del tipo; bajo el resto.
+- EEFF distintos del envio diario (03i, base del valor cuota): alto >= umbral del tipo; medio >= 0,01%.
+Base: el mayor activo neto de las dos columnas del XML del anio (un fondo con un cierre anterior de 5.792 y un EFE de 513.007: un fondo que parte o se liquida no infla la relacion).
+
+**Resultado.** 225 de 476 errores de impacto alto (47%): 70 de los 127 que tocan el activo neto, 155 de los 349 que no; medio 34; bajo 217. Los errores son bimodales: la cuarta parte bajo 0,02% del activo neto, la cuarta parte sobre 4% (lineas completas: subtotal sin cifra, toda la cartera en otra cuenta, XML con un digito o una escala distinta: un XML descuadra por exactamente 1.000.000.000). Envio diario: 16, 15 desde 0,01%, 3 sobre el umbral del tipo.
+
+### D-CU25. Notas a los EEFF como testigo de las cuentas cruzadas (2026-11-28)
+
+**Por que.** El 03j decidia de que lado esta una cuenta cruzada con los documentos del anio vecino. Cuando el vecino no ayuda (fondo nuevo, cuenta vacia en el vecino, cruce que se repite igual todos los anios) quedaba sin testigo o como presentacion. Las notas dicen que contiene cada cuenta: son el testigo que faltaba.
+
+**Notas (03n).** Texto de las paginas 26 a 120 de cada PDF (pypdfium2; el 03 ya guarda las 25 primeras) y una fila por nota, partida por su encabezado con numeros que avanzan. Resguardos aprendidos en la corrida: el indice de notas sin puntos ni paginas (notas casi vacias -> se parte despues del indice); "26 NOTA 21 ... (CONTINUACION)" (el 26 es la pagina); listas y oraciones numeradas dentro de una nota ("1. Normas e interpretaciones que han sido emitidas...", que antes partian 382 fondo-anio en notas falsas); titulos entre parentesis "(7) Activos financieros..."; "NOTA 1" con el titulo en la linea siguiente; encabezados de pagina repetidos ("12 FONDO MUTUO X": el mismo texto tras tres o mas numeros distintos; un titulo de nota repetido lleva siempre el mismo numero y se conserva). Resultado: 4.247 de 4.512 fondo-anio partidos (94,1%), mediana 29 notas; sin partir, 202 sin el rotulo "Notas a los estados financieros".
+
+**Testigos nuevos del 03j.**
+- **Nota de la cuenta (por titulo).** La cifra esta en la nota de la cuenta que rotula el PDF y no en la de la cuenta del XML -> XML; al reves -> PDF. Desde 1.000; no vota si alguna de las dos cuentas no tiene nota, si la cifra esta en las dos, o si la nota trae tambien la otra cifra del intercambio (una nota para las dos cuentas).
+- **Referencia de nota.** La nota que la propia linea del PDF cita en la columna "Nota N°" (leida de las coordenadas del 03a en la pagina del cruce; "6-8" son las notas 6 a 8). Nota de la cuenta del PDF con la cifra -> XML; nota de la otra cuenta -> PDF y referencia incoherente del PDF (la glosa y su nota hablan de cuentas distintas: un fondo, "Otras cuentas por cobrar (11)" con la nota 11 de intermediarios). Contra la nota por titulo: 101 coinciden, 0 se contradicen; agrega 30 votos.
+- **Criterio del fondo.** Fondo tipo 1 (03k): la cartera va a costo amortizado (TIR de compra, Circular 1990). PDF a costo amortizado y XML a valor razonable -> XML.
+- **PDF vecino con la cuenta vacia.** Que el PDF del anio vecino tenga vacia la cuenta a (como el XML de t) dice que el vecino la presenta en otra cuenta, no que el PDF de t la cruzo. Frente a la nota de t, que trae la cifra en a, es una reclasificacion entre anios y el lado es XML. En 113 de 133 de estos votos el vecino trae la cifra en la otra cuenta.
+
+**Revision (43 celdas: reclasificadas, contradictorias, solo nota al azar y las de mayor cifra).** 39 resueltas, 39 errores del XML; 4 sin resolver. Las contradictorias resueltas (6) eran del XML: fallaba el testigo del PDF vecino, el mas debil. Las sin resolver son incoherencias del propio PDF (la glosa del ESF y su nota hablan de cuentas distintas; ESF a costo amortizado y nota a valor razonable). Con la muestra v2, el estrato de errores del XML del 03j queda en 57 de 57 (IC 95% 94-100%).
+
+**Efecto.** Lado XML del 03j: 179 -> 245 celdas; las que dependen solo de la nota, 67 -> 1. Los cruces costo amortizado / valor razonable que se repiten todos los anios en fondos tipo 1 (tres fondos de dos administradoras) dejan de ser presentacion persistente: el XML de la administradora mapea mal la cartera tipo 1. Errores 476 -> 572 (XML 202 -> 298); fondo-anio con error 397 -> 449 (10,0%).
+
+**No resuelve.** 265 fondo-anio sin notas partidas; la referencia se lee en 322 de 831 cuentas cruzadas (el EFE no cita notas); la referencia incoherente del PDF (6 cuentas en 4 fondo-anio) queda como dato, no como hallazgo.
+
+### D-CU25. Notas a los EEFF como testigo de las cuentas cruzadas (2026-11-28)
+
+**Por que.** El 03j decidia de que lado esta una cuenta cruzada con los documentos del anio vecino. Cuando el vecino no ayuda (fondo nuevo, cuenta vacia en el vecino, cruce que se repite igual todos los anios) quedaba sin testigo o como presentacion. Las notas dicen que contiene cada cuenta: son el testigo que faltaba.
+
+**Notas (03n).** Texto de las paginas 26 a 120 de cada PDF (pypdfium2; el 03 ya guarda las 25 primeras) y una fila por nota, partida por su encabezado con numeros que avanzan. Resguardos aprendidos en la corrida: el indice de notas sin puntos ni paginas (notas casi vacias -> se parte despues del indice); "26 NOTA 21 ... (CONTINUACION)" (el 26 es la pagina); listas y oraciones numeradas dentro de una nota ("1. Normas e interpretaciones que han sido emitidas...", que antes partian 382 fondo-anio en notas falsas); titulos entre parentesis "(7) Activos financieros..."; "NOTA 1" con el titulo en la linea siguiente; encabezados de pagina repetidos ("12 FONDO MUTUO X": el mismo texto tras tres o mas numeros distintos; un titulo de nota repetido lleva siempre el mismo numero y se conserva). Resultado: 4.247 de 4.512 fondo-anio partidos (94,1%), mediana 29 notas; sin partir, 202 sin el rotulo "Notas a los estados financieros".
+
+**Testigos nuevos del 03j.**
+- **Nota de la cuenta (por titulo).** La cifra esta en la nota de la cuenta que rotula el PDF y no en la de la cuenta del XML -> XML; al reves -> PDF. Desde 1.000; no vota si alguna de las dos cuentas no tiene nota, si la cifra esta en las dos, o si la nota trae tambien la otra cifra del intercambio (una nota para las dos cuentas).
+- **Referencia de nota.** La nota que la propia linea del PDF cita en la columna "Nota N°" (leida de las coordenadas del 03a en la pagina del cruce; "6-8" son las notas 6 a 8). Nota de la cuenta del PDF con la cifra -> XML; nota de la otra cuenta -> PDF y referencia incoherente del PDF (la glosa y su nota hablan de cuentas distintas: un fondo, "Otras cuentas por cobrar (11)" con la nota 11 de intermediarios). Contra la nota por titulo: 101 coinciden, 0 se contradicen; agrega 26 votos.
+- **Criterio del fondo.** Fondo tipo 1 (03k): la cartera va a costo amortizado (TIR de compra, Circular 1990). PDF a costo amortizado y XML a valor razonable -> XML.
+- **PDF vecino con la cuenta vacia.** Que el PDF del anio vecino tenga vacia la cuenta a (como el XML de t) dice que el vecino la presenta en otra cuenta, no que el PDF de t la cruzo. Frente a la nota de t, que trae la cifra en a, es una reclasificacion entre anios y el lado es XML. En 113 de 133 de estos votos el vecino trae la cifra en la otra cuenta.
+
+**Revision (43 celdas: reclasificadas, contradictorias, solo nota al azar y las de mayor cifra).** 39 resueltas, 39 errores del XML; 4 sin resolver. Las contradictorias resueltas (6) eran del XML: fallaba el testigo del PDF vecino, el mas debil. Las sin resolver son incoherencias del propio PDF (la glosa del ESF y su nota hablan de cuentas distintas; ESF a costo amortizado y nota a valor razonable). Con la muestra v2, el estrato de errores del XML del 03j queda en 57 de 57 (IC 95% 94-100%).
+
+**Efecto.** Lado XML del 03j: 179 -> 245 celdas; las que dependen solo de la nota, 67 -> 1. Los cruces costo amortizado / valor razonable que se repiten todos los anios en fondos tipo 1 (tres fondos de dos administradoras) dejan de ser presentacion persistente: el XML de la administradora mapea mal la cartera tipo 1. Errores 476 -> 571 (XML 202 -> 297); fondo-anio con error 397 -> 448 (9,9%).
+
+**No resuelve.** 265 fondo-anio sin notas partidas; la referencia se lee en 322 de 831 cuentas cruzadas (el EFE no cita notas); la referencia incoherente del PDF (5 cuentas en 3 fondo-anio) queda como dato, no como hallazgo.
+
+### D-CU26. Medicion: cambios en valor razonable sobre cartera a costo amortizado y la Circular 1990 (2026-11-28)
+
+**Por que.** Revision de un fondo: el ESF trae toda la cartera a costo amortizado (2019 y 2018) y el ERI "Cambios netos en valor razonable de activos financieros a valor razonable con efecto en resultados". Bajo NIIF 9 (5.7.1 y 5.7.2) un activo a costo amortizado no genera cambios de valor razonable en resultados.
+
+**Regla (03l).** Por documento (PDF y XML) y columna: ERI con cambios en valor razonable y ESF sin nada a valor razonable al inicio ni al cierre del periodo. Un cambio de criterio se ve coherente (revision: el anio anterior queda como se presento y desde la fecha de reclasificacion el ESF trae el valor razonable y el ERI sus cambios; NIIF 9 5.6.1 prospectivo, NIIF 7.12B). Resultado: 220 columnas en 150 fondo-anio, 12 administradoras, todos los anios.
+
+**Circular 1990 (SVS, 2010).** Los fondos tipo 1 llevan la cartera a TIR de compra y la ajustan a mercado cuando la desviacion supera 0,1% de la cartera (nota de un fondo revisado: "no debiendo existir desviaciones superiores a 0,1%"). El ajuste aparece como cambio de valor razonable sobre una cartera rotulada a costo amortizado. Es orden del regulador y prima (revision 2026-11-28). De las 220 columnas, 210 son de fondos tipo 1 y en 197 la nota menciona la TIR de compra, el ajuste a mercado o la Circular 1990.
+- `ajuste_mercado_cmf` (hallazgo no daniño): tipo 1 o nota que lo revela, y la cartera (costo amortizado + valor razonable) del periodo con el mismo monto en el documento vecino. 135 fondo-anio.
+- `medicion_incoherente`: el resto (no son tipo 1 y no lo revelan) o la cartera cambia de monto en el vecino al pasar de una cuenta a otra. 15 fondo-anio.
+
+**Consecuencia para el 03j.** Una cartera tipo 1 rotulada a costo amortizado esta bien rotulada: el XML que la pone a valor razonable es error del XML (revision: 16 de 16 confirmados, "ESF y nota a costo amortizado"). Solo los cruces de una columna con medicion incoherente del PDF salen del conteo de errores (lado medicion, al hallazgo del 03l). Revision de un fondo: el fondo paso en 2024 de valorizar a mercado a tipo 1 a costo amortizado (nota del cambio; variacion TIR de compra / mercado 6.315 sobre 24.455.378, 0,026%); el XML siguio a valor razonable.
+
+**Pendiente.** Leer de las notas de los fondos tipo 1 la tabla "Valorizacion TIR de compra / valor mercado / variacion": desviacion declarada > 0,1% (incumplimiento revelado de la Circular 1990), variacion distinta de la resta (error aritmetico de la nota), TIR de compra distinta de la linea del ESF.
+
+### D-CU27. Error o presentacion: una cifra en una linea que no le corresponde es error (2026-11-30)
+
+**Por que.** Revision de hallazgos (36 casos de cruce_persistente, cruce_pdf y glosa_otra_cuenta): 11 de 12 cruces persistentes eran error de un documento (6 del PDF, 5 del XML) y no presentacion estable; en cruce_pdf, 6 eran error del PDF. El conteo trataba como presentacion cifras numericamente mal ubicadas.
+
+**Definicion (revision 2026-11-30).** Es error cuando la informacion queda numericamente mal presentada: una cifra en una glosa que no le corresponde. Es presentacion cuando la forma no cambia el numero: el concepto del PDF no tiene cuenta en el XML y se netea con otra (fuerza mayor), la glosa esta incompleta pero es coherente, o la planilla de presentacion de la administradora.
+
+**Cambios (parches 94-97).**
+- **Testigo del signo (03j).** En el EFE, una cifra positiva en una linea de salida ("otros gastos de operacion pagados", "montos pagados a la sociedad administradora") que el XML pone en la entrada equivalente, o negativa en una de entrada -> PDF. Revision: 17 de 17 (5 en la muestra de hallazgos, 12 en la de cruces).
+- **Cruce del lado PDF con testigo fuerte** (signo, nota, referencia, EFE) -> error_PDF de ubicacion. Con solo el PDF vecino (testigo debil) sigue como hallazgo cruce_pdf.
+- **Cruce persistente sin testigo de lado** -> error_cruce: error en uno de los dos documentos, sin determinar cual.
+- **Lectura OCR (03j).** Celda leida por OCR sin un testigo independiente de la lectura (nota, referencia, EFE, criterio) -> lado lectura_ocr, no es caso. El OCR de escaneados con bordes pierde glosas y la cifra huerfana se pega a la glosa vecina (un fondo: "Intereses y reajustes" leido "ARES"); y pierde parentesis, por eso el signo no vota en paginas OCR. 54 celdas.
+- **Cuadro de vencimientos (lector).** La nota de riesgo de liquidez (NIIF 7.39) repite las lineas del pasivo por tramo y se leia como ESF (un fondo: el activo neto de los participes como total pasivo). Se salta como la nota de transicion.
+- **Concepto sin cuenta en el XML (03j).** "Liquidacion de instrumentos financieros" (no derivados): el modelo del EFE (codigos.csv oficial) solo tiene "...derivados"; el emparejador la llevaba a derivados y el XML la informa, forzado, en otros ingresos o resultado en venta. Presentacion por fuerza mayor -> hallazgo sin_cuenta_xml (31 celdas, una administradora en dos anios).
+
+**Revision de los errores nuevos (revision_cruces, 30 casos).** error_PDF del 03j: 14 de 15 (el que fallo es del testigo EFE: la nota respaldaba al PDF; EFE 2 de 3, el mas debil de los fuertes). error_cruce: 17 de 21; los 4 restantes eran la liquidacion sin cuenta del XML, que con el parche 97 salen del conteo (15 de 16).
+
+**Efecto.** Errores 571 -> 840 (error_PDF 251 -> 417, error_XML 297 -> 296, error_cruce 104, continuidad 23); fondo-anio con error 9,9% -> 14,1%. Hallazgos 1.273 -> 1.028. Precision 98,3% +-1,3 (206 revisados) -> 97,2% +-2,3 (243). Cruces del 03j (711 celdas): XML 242, PDF 217, persistente 95, lectura_ocr 54, sin_cuenta_xml 31, sin_testigo 31, glosa contradictoria 27, contradictorio 12, medicion 2.
+
+**No resuelve.** cruce_pdf (57) queda como hallazgo hasta remuestrear; 43 celdas sin testigo o contradictorias; el testigo de cartera a costo amortizado (ERI del XML con diferencias de cambio a costo amortizado sin cartera a costo amortizado en ningun documento: dos fondos) queda propuesto.
+
+### D-CU28. Gravedad por consecuencia y cobertura corregida (2026-11-30)
+
+**Gravedad.** El 04f ya media dos escalas; el 05 encabezaba con "impacto alto" sumando ambas (418 de 840), y en una cartera mal clasificada el 0,6% del activo neto se alcanza siempre: "alto" media tamano, no consecuencia. El resumen separa:
+- errores que mueven el activo neto (activo neto del ESF, ECP, resultado del ERI): 127 en 121 fondo-anio; sobre el umbral del tipo de fondo (0,10% money market, 0,25% deuda, 0,50% resto) 70, desde 0,01% 22, menos 35.
+- errores de clasificacion y otras lineas: 713, no mueven el activo neto; su tamano queda como dato.
+
+**Cobertura.** Dos correcciones del perfil (04d) y de su diagnostico:
+- El 04d marcaba "no" en entidades del ECP (14,2%) cuando el bloque se leia pero sus series no sumaban al Total: no es un error encontrado y contaba como peldano evaluado. Pasa a no_evaluable (cobertura 93,6% -> 92,7%).
+- De esos 639 bloques, en 436 la columna Total cuadra en todos sus chequeos y coincide con el XML: el Total verifica el estado aunque las series no sumen (las series quedan sin verificar). Solo 12 eran redondeo. Cobertura 92,7% -> 93,9%; ECP con entidades 82,7% -> 92,3%.
+- cobertura.py contaba como OCR una pagina_ocr "False" (texto no vacio): todo caia en OCR y la plantilla salia en 0. Corregido (y la misma lectura en el 03f, columna informativa).
+
+Perdida de cobertura (6,1 puntos): estructural 2,99 (sin anio siguiente), depende 1,12, plantilla 0,94 (0,77 del ECP), documento 0,45, OCR 0,35, sin texto 0,21. El OCR ya no es la palanca principal; lo recuperable que queda es el lector del ECP (235 fondo-anio) y es detalle por serie.
+
+### D-CU29. La nota de la Circular 1990: TIR de compra contra tasa de mercado (2026-12-01)
+
+**Por que.** Los fondos tipo 1 (Circular 1578: duracion de la cartera <= 90 dias) valorizan la cartera a TIR de compra y la ajustan a mercado cuando la desviacion supera 0,1% de la cartera (Circular 1990, SVS 2010; 0,6% u 0,8% por instrumento). Muchas notas revelan la tabla "valorizacion a TIR de compra / a tasa de mercado / diferencia" (letra c.2). Es el primer chequeo sobre el contenido de una nota, no sobre los estados.
+
+**Lectura (03q).** Texto plano de las notas (03n). Encabezado de la tabla, no de la politica: "TIR de compra", "mercado" y "M$" o "diferencia" a pocos caracteres, o "valorizacion fondos tipo 1" (las menciones de la politica traen 0,1% / 0,6% / 0,8% y no son tabla). Fila de totales con los montos en la misma linea, o la linea "Activos financieros a costo amortizado" si no hay totales (una administradora). 203 tablas distintas en unos 180 de los 651 fondo-anio tipo 1; la tabla que vuelve como comparativo en el PDF siguiente se cuenta una vez. Contra el ESF del XML: 166 tablas tienen la cartera del balance en la columna TIR de compra, 24 en la de mercado, 13 en ninguna.
+
+**Clases (revision 2026-12-01).**
+- **ok** (163): desviacion <= 0,1% y la resta cuadra. Mediana de la desviacion 0,021%.
+- **incoherente** (16, error de la nota): desviacion > 1%. Con duracion <= 90 dias el precio se mueve ~0,25% por punto de tasa; 1% pide unos 4 puntos de tasa en el anio. Revision: un fondo trae +27% en un pagare del Banco Central y -6% en depositos, con duracion de 51 dias segun su propio cuadro de vencimientos (cuyo total es igual a la columna TIR: la columna mala es la de mercado); otro de la misma administradora, +36% y -4% con el mismo patron; un fondo de otra administradora trae en "mercado" las cifras de mercado del anio anterior, un % que no corresponde (-0,028% sobre una diferencia de 22%) y el texto "no existio una desviacion superior a 0,1%". Se marca el dato mercado_copiado.
+- **invertida** (6, error de la nota): la misma tabla vuelve en el comparativo del anio siguiente con TIR de compra y mercado al reves (seis tablas de una administradora en un mismo anio). Una de las dos notas esta mal rotulada y no se sabe cual: un fondo que ajusto a mercado tambien lleva la cartera a mercado, asi que el ESF no decide. Un caso, en la nota de t; de ninguna se deriva una desviacion.
+- **aritmetica** (2, error de la nota): la diferencia impresa no es la resta de las columnas ni la suma de las diferencias por linea.
+- **metodo** (4, hallazgo): la diferencia impresa es la suma de las diferencias por linea en valor absoluto, no la resta de los totales.
+- **desviacion** (3, hallazgo normativo): desviacion > 0,1% con la cartera del ESF a TIR de compra: la nota revela una desviacion sobre el limite sin ajustar.
+- **ajustada** (7, sin observacion): desviacion > 0,1% con el ESF a la columna de mercado: el fondo ajusto, que es lo que pide la norma.
+
+**Concentracion.** 19 de los 24 errores son de una administradora (12 incoherentes, las 6 invertidas, 1 aritmetica), casi todos entre 2018 y 2020: la forma en que esa administradora arma la nota, no errores independientes.
+
+**Efecto.** Errores 840 -> 864 (error_PDF 417 -> 441); fondo-anio con error 14,1% -> 14,5%; hallazgos 1.028 -> 1.035. No mueven el activo neto (linea nota_circular1990). Los 24 entran al estrato error_PDF de la precision sin estar en sus muestras; 3 revisados a mano, 3 confirmados.
+
+**No resuelve.** La tabla por instrumento (limite de 0,6% / 0,8%) y la tabla NIIF 7.25 "valor libro / valor razonable" no se leen; tampoco cual de las dos notas de una tabla invertida esta mal rotulada.
+
+### D-CU30. La nota que cita cada linea del ESF y del ERI (2026-12-02)
+
+**Por que.** NIC 1.113: cada partida de los estados se referencia con su informacion en las notas. El estado imprime el numero en la columna "Nota N°"; el XML lo trae en el atributo `Nota` de cada cuenta y declara `NumUltimaNotaInformada` (ficha tecnica FMIFR, Circular 1.997). No hay numeracion fija de notas: la Circular remite a un modelo ilustrativo de la SVS como guia. El 03j ya leia la referencia, solo en las cuentas cruzadas y como testigo.
+
+**Diagnostico (herramientas/diag_notas_cara.py).** 74.820 lineas del ESF y ERI (columna actual, >= 1.000) en 4.245 fondo-anio con notas partidas; 28.300 (38%) citan nota. Primera vuelta: 3.710 "otra cuenta" eran el mapeo de titulos del 03j (hecho para distinguir dos cuentas cruzadas: "cambios netos en valor razonable" cita, bien, la nota de activos financieros a valor razonable). Con la cifra como prueba (la nota citada trae la cifra: ok, sea cual sea su titulo): 23.597 ok (83%); 2.443 citan un numero que no esta entre las notas partidas (03n incompleto en cuatro administradoras); 2.115 citan una nota de la cuenta que no trae la cifra en su texto (tabla fuera del texto, nota sin total: lectura).
+
+**Revision del diagnostico (30 casos, 2026-12-01).** Referencias a la nota vecina con el titulo de la cuenta: 11 de 11 lectura (la cifra estaba en la nota citada; la particion dejo la tabla en la nota siguiente). Referencias a una nota de otra cuenta: 11 hallazgos; 8 eran el lector: digitos de un numero de nota como palabras separadas ("1,6", "1,0", "2,0" eran las notas 16, 10 y 20).
+
+**Regla (03r).** referencia_errada: la nota citada tiene el titulo de otra cuenta, no trae la cifra, y la cifra esta en una nota con el titulo de la cuenta. Lector (03j ref_de_linea): los digitos separados por menos de 1,5 pt se pegan. Resultado: 145 lineas en 79 fondo-anio; 54 lineas de 2012 (varios fondos de una administradora en 2012: una plantilla con una nota agregada sin actualizar los numeros que citan los estados).
+
+**El XML.** De las 128 referencias erradas con nota en el XML, 108 citan el mismo numero equivocado que el PDF (la referencia se arma una vez y se copia a los dos documentos) y 20 la nota correcta.
+
+**Precision (muestra fuera de la revision del diagnostico, 15 casos, un fondo-anio cada uno).** XML igual al PDF: 8 de 10; las 2 restantes, notas mal partidas ("Medicion de valor razonable" como titulo de la nota del efectivo). XML con la nota correcta: 5 de 5 (el PDF esta mal, no la lectura). Total 13 de 15 (87%).
+
+**Clase.** Hallazgo de presentacion (`referencia_nota`, un caso por fondo-anio): no cambia ninguna cifra. Hallazgos 1.035 -> 1.114; fondo-anio con error o hallazgo 28,3% -> 29,3%; errores sin cambio (864).
+
+**No resuelve.** Cuentas que citan su nota en unos anios y en otros no (NIC 1.113, omision de la referencia); el XML contra el PDF en todas las lineas (aca solo en las erradas); `NumUltimaNotaInformada` contra la ultima nota partida..
+
+### D-CU31. Cobertura: lectura dudosa confirmada por el XML y peldanos que aplican (2026-12-02)
+
+**Diagnostico (herramientas/diag_cobertura_detalle.py).** De los 1,12 puntos de cobertura perdidos por "depende", 0,98 eran el comparativo del 03e (PDF de t contra la columna anterior del PDF de t+1): 1.064 celdas donde todas las lineas quedaban en "lectura" porque una de las dos cifras se leyo por OCR o se ubico solo por su glosa. Concentrado en las administradoras y anios con PDF escaneados (cuatro administradoras, sobre todo 2011-2012 y 2017-2018): cada PDF con OCR dejaba sin comparativo su anio y el anterior. Las celdas del ECP "sin texto" (51 fondo-anio): 42 ya habian pasado por el pase --ecp del 03o y el 03d no encuentra el bloque en el OCR; las otras 9 no ganaron bloque con el pase. Quedan como estan.
+
+**Regla (03e).** Una lectura dudosa igual a su XML esta confirmada: la duda era que la cifra se hubiera leido mal y el XML la desmiente. Las dudosas que difieren de su XML siguen como lectura (no se generan errores por OCR). Confirmadas: 3.032 de 3.131 (PDF t) y 2.190 de 2.263 (PDF t+1).
+
+**Efecto.** Cobertura media 93,9% -> 94,8% ("depende" 1,12 -> 0,24 puntos). Errores 864 -> 866 (2 error_PDF del comparativo; uno mueve el activo neto: 127 -> 128). Reexpresiones 88 -> 106 (los dos PDF coinciden con su XML y el XML de t+1 cambio la cifra de t). Hallazgos 1.114 -> 1.131.
+
+**Cobertura de lo que aplica (04d, 05).** Sin PDF del anio siguiente no hay comparativo; sin XML del anio siguiente no hay continuidad (ultimo anio de la serie, fondo que se liquida). Esa celda se analizo con los demas peldanos; esos dos no le aplican y salen del denominador (revision 2026-12-02: "no es que no sea parte de la cobertura, es que no forma parte del analisis comparativo"). cobertura_aplicable: 97,8%. La cobertura de siempre (94,8%) se mantiene para comparar con versiones anteriores.
+
+**Lo que falta (2,2 puntos de lo aplicable).** ECP sin verificar 0,94 (0,77 por plantilla: columnas por serie), PDF que no es del fondo-periodo 0,45, OCR 0,35, peldanos que dependen de otro estado o anio 0,24, ECP escaneado sin OCR util 0,21.
+
+### D-CU32. Notas de PDF escaneados y encabezados con numero de pagina (2026-12-04)
+
+**Por que.** 259 fondo-anio quedaban sin notas partidas (03n) y en otros la cadena de notas se cortaba: sin notas no hay testigo de nota (03j), referencias (03r) ni tabla de la Circular 1990 (03q) para ese fondo-anio.
+
+**Encabezados con numero de pagina (parches 122-123).** Una administradora imprime el numero de pagina delante del de la nota ("35 (8) Activos financieros...", y "36 (8) ..., continuacion" en las paginas siguientes). El mismo texto tras numeros de pagina distintos se descartaba como encabezado de pagina, se perdia la nota y la cadena se cortaba (un fondo: 7 notas partidas de 28). Ahora, si la linea trae dentro su numero de nota (entre parentesis o "Nota N"), es nota o continuacion. Un titulo largo sin coma con el numero entre parentesis ("(9) Activos financieros ... entregados en garantia", 83 caracteres) ya no se rechaza como oracion. Revision: 28 de 28 notas en ese fondo; una nota recuperada en otras tres administradoras.
+
+**PDF escaneados (parche 124).** Los fondo-anio que seguian sin partir eran PDF sin capa de texto (0 caracteres en todas sus paginas; las notas completas en la imagen). Etapa nueva 03n_ocr (03m en run.py): Tesseract sobre todas las paginas (hasta 120) de los PDF con menos de 500 caracteres de texto, texto corrido (psm 4); el 03n usa ese texto y marca las notas ocr=True. El OCR lee el punto del encabezado como coma ("9, ACTIVOS..."): se normaliza al comienzo de linea seguido de mayusculas. 159 PDF, 9.266 paginas, 25 minutos; 156 con notas partidas. Fondo-anio con notas 4.257 -> 4.415; sin partir 255 -> 97, ninguno por falta de texto.
+
+**PDF mal descargados.** Un PDF que PDFium no abria era una descarga truncada; diag_pdf_danados.py (cabecera %PDF, %%EOF, apertura, menos de 20 KB) encontro uno mas, de pocos bytes con un mensaje en vez del PDF. Los dos se bajaron a mano. PDF sin estados legibles 19 -> 17.
+
+**Referencias con OCR (parche 125).** En paginas OCR un digito perdido cambia la nota citada ("17" leido "1", "11" leido "1": dos fondo-anio). Si la pagina del estado o las notas son OCR, la referencia errada queda solo si el XML cita el mismo numero leido en el PDF; si no, lectura_ocr (7 lineas). Revision: un fondo, 4 referencias erradas confirmadas por el XML, todas con la nota siguiente a la que trae la cifra y sin nota 18 en el PDF: notas renumeradas sin actualizar los estados (pagina 42: "5 Efectivo y efectivo equivalente", el ESF cita 6). Error del documento, el mismo patron de la plantilla de 2012 (D-CU30).
+
+**Efecto.** Errores 866 -> 872 (error_PDF 443 -> 447, error_XML 296 -> 299, error_cruce 104 -> 103: mas notas como testigo); referencias erradas 145 -> 163 lineas, 79 -> 86 fondo-anio; hallazgos 1.131 -> 1.138; con error o hallazgo 29,4% -> 29,6%; cobertura 94,8% -> 94,9%. Precision sin cambio (los casos nuevos no estan en las muestras).
+
+**No resuelve.** 97 fondo-anio sin notas partidas (formatos que el 03n no reconoce); el OCR de notas no gira paginas apaisadas (no hace falta para los encabezados); paginas giradas en PDF con texto no tienen manejo especial en el 03a (no medido).
+
+### D-CU33. Lineas que omiten su nota (NIC 1.113) y presentacion menor (2026-12-04)
+
+**Por que.** La NIC 1.113 pide que cada partida de los estados remita a la informacion relacionada en las notas. El 03r ya veia la nota equivocada (D-CU30); faltaba la linea que deja de citar su nota.
+
+**Regla (03r).** Una linea del ESF/ERI omite su nota si: se encontro su fila en la pagina; otra linea de la misma pagina si cita nota (hay columna de notas); la misma cuenta cita su nota el anio anterior o el siguiente; y ese anio existe una nota con el titulo de la cuenta. Cuenta como hallazgo solo si ademas el XML tampoco cita nota para la cuenta, la pagina y las notas no son OCR, la linea no es un total y no hay un numero de nota a un renglon del monto en un renglon sin montos propios (ref_cercana).
+
+**Revision (40 casos, dos muestras).**
+- Primera (20): cuando el XML tampoco cita, 12 de 12 omisiones reales; cuando el XML si cita, 5 de 8 eran lectura nuestra (nota con letra "10a", "11(a)", "(12a)"; glosa en dos renglones con el monto desalineado). Los 5 del total de gastos eran omisiones, pero citar la nota en el total o en cada gasto es eleccion de la plantilla: los totales se excluyen.
+- Segunda (20, solo las que cuentan): glosa larga 10 de 12, resto 7 de 7, 1 sin decidir ("19" entre dos glosas que cita a ambas: un fondo). Los 3 dudosos tenian el numero de nota fuera del renglon del monto: ref_cercana los descarta sin asignar la referencia (un intento previo de buscar la nota en los renglones de arriba, parches 128-129, le robaba la nota a la linea vecina con "-": referencias erradas 163 -> 384; revertido).
+- Precision de las que cuentan, sin totales: 24 de 26 (92%).
+
+**Lector.** El numero de nota con letra se lee como la nota ("10a" -> 10): lineas que citan nota 38% -> 40%; referencias erradas 163 -> 181 (95 fondo-anio), errores 872 -> 874 (el 03j con mas testigos de referencia).
+
+**Activo neto atribuible.** Se mantiene: es la partida propia del fondo (NIC 32, pasivo de los participes), no un total de lineas; su nota de cuotas en circulacion revela su composicion por serie y los mismos fondos la citan otros anios.
+
+**Presentacion menor (05).** 596 lineas en 454 fondo-anio (10,1%). Es forma sin cifra en juego: en el titular moveria "con error o hallazgo" de 29,8% a 36%. Va en su propia linea del resumen y en por_tipo con clase menor, fuera del titular.
+
+**No resuelve.** Las 251 lineas en que el XML cita nota y el PDF no (5 de 8 eran lectura); la glosa en varios renglones como referencia (solo descarta omisiones); 102 lineas OCR.
+
+### D-CU34. Notas de cuotas en circulacion e informacion estadistica contra los estados; EEFF publicado como borrador (2026-12-06)
+
+**Por que.** Primer chequeo cuantitativo del contenido de notas que la CMF pide a todos los fondos. Factibilidad (diag_notas_factibilidad): la nota de cuotas y la de informacion estadistica existen en el 96% de los fondo-anio, pero la suma interna generica de tablas leidas como texto corrido no es confiable (cuadros de movimiento con rescates en positivo, filas mensuales, porcentajes): cada nota tiene su lector (03s). Las sumas internas de tablas complejas quedan para cuando se extraigan coordenadas de las paginas de notas.
+
+**Lector de cuotas (03s).** Cuotas x valor cuota de cada serie (el producto no depende del orden de las columnas). Renglon de serie: dos numeros con 4 decimales, o uno con 4 decimales y las cuotas enteras ("807.382 1.181,9991"). Secciones por anio ("Al 31 de diciembre de 2024:", "2024": se toman los renglones del anio t); dos anios lado a lado (encabezado "2022 2021" o "31.12.2022 31.12.2021": la mitad del anio t, partiendo donde se repite la etiqueta o por la mitad de los numeros); se saltan los renglones de movimiento (saldo, suscritas, rescatadas, total). La etiqueta del renglon y el nombre de la serie del XML van en el detalle ("misma serie").
+
+**Chequeos y clases.**
+- Series: cada serie del XML (cierre del ECP por serie) busca un producto igual en la nota: 0,1% o 2 unidades (valor cuota publicado, 4 decimales, vs contable; el redondeo solo explica ~1 unidad). no_cuadra solo con un par concreto (renglon que no calza + serie sin renglon) y al menos la mitad de las series calzando; si no, parcial (tabla leida a medias). ok 2.419, no_cuadra 147, parcial 164, sin_lectura 1.616 (prosa, tablas traspuestas).
+- Aritmetica: valor cuota x cuotas = monto impreso. ok hasta 3 unidades; desvio hasta 0,1% (valor cuota publicado vs contable: no cuenta, 173); no_cuadra sobre 0,1%, o un error de digitacion (digitos traspuestos, un digito) que exceda el redondeo de 0,001% aunque sea chico (un fondo: 30.668 impreso vs 30.686, 0,06%, el total de la nota lo arrastra). no_cuadra 12.
+- Estadistica: el total de activos de la fila de diciembre contra el total activo (TA) y el activo neto (AN) del ESF; una fila, sumas acumuladas en el orden de las filas (activo por serie de la tabla del anio t) o suma de valores distintos. ok 3.717, ok_suma 129, no_cuadra 13, desvio 8.
+
+**Que reporta la columna "Total de activos".** El valor cuota y la remuneracion se calculan sobre el activo neto, pero en los fondo-anio donde TA y AN se distinguen (difieren mas de 0,05%: 2.898 de 3.846 que calzan) la cifra es el total activo en 2.795 (96%) y el activo neto en 100. La ficha tecnica del XML (Circular 1997) dice que Total Activos no se informa por serie; no se pudo leer el texto de la circular sobre la nota. Queda como dato, no como hallazgo.
+
+**Revision.** Muestra de 20 (antes de los ajustes del lector): aritmetica 5 de 6 errores reales; series 4 de 8 (las otras 4: renglones de movimiento, tabla del anio anterior, etiquetas; corregidas en el lector); estadistica 0 de 6 (sin la suma por serie ni el activo neto; corregido). Caso revisado: un fondo series A y R con cuotas x valor cuota distinto del ECP del propio PDF (448 vs 446, 1.677 vs 1.680; ECP del PDF = XML): error de la nota.
+
+**EEFF publicado como borrador (03t).** Un fondo tiene en la CMF el PDF con la marca "BORRADOR" en todas las paginas. No esta en el texto ni en el OCR: son 8 trazados vectoriales, uno por letra, gris semitransparente (192, 192, 192, alfa 128), en diagonal. La busqueda de "borrador"/"draft" en el texto daba 89 coincidencias, todas el parrafo de nuevas normas ("borrador de exposicion", "Exposure Draft"). Firma en las primeras 3 paginas (al menos 4 trazados semitransparentes del tamano de una letra, del mismo color): 1 de 4.510 PDF del ultimo envio. El mismo PDF trae la nota de cuotas con digitos traspuestos.
+
+**Entrada al 04c.** Aritmetica no_cuadra -> error_PDF (dato numerico que no corresponde; estado ESF, linea nota_cuotas: no mueve el activo neto). Series no_cuadra con misma serie -> hallazgo nota_cuotas_serie hasta remuestrear. Borrador -> hallazgo documento_borrador. La estadistica no entra hasta revisar una muestra.
+
+**Efecto.** Errores 874 -> 886 (error_PDF 449 -> 461); fondo-anio con error 14,6% -> 14,8%; errores que mueven el activo neto 128 (sin cambio); hallazgos 1.146 -> 1.230; con error o hallazgo 29,8% -> 31,2%; tasa de celdas con error 3,92% -> 3,99%. Precision sin cambio (los casos nuevos no estan en las muestras de precision).
+
+**No resuelve.** 1.616 notas de cuotas sin lectura (prosa, tablas traspuestas, series en columnas): un lector con coordenadas las cubriria. El cuadro de movimiento de cuotas (inicio + suscritas - rescatadas = final, y continuidad entre anios) no se lee. Remuestrear series y estadistica antes de pasarlas a error.
+
+### D-CU35. Dos partes: estados financieros y notas (2026-12-06)
+
+**Por que.** Con las referencias (03r) y el contenido de las notas (03q, 03s) el resumen mezclaba dos preguntas distintas: si los estados financieros son consistentes con los otros registros oficiales, y si las notas estan bien. Los ultimos bloques sobre notas movian el titular en decimas, con cobertura y precision propias (notas partidas 97,9%; cuotas legibles 63%; series y estadistica sin remuestrear). Completar el analisis de las notas (lector con coordenadas, cuadro de movimiento de cuotas, sumas internas) es un trabajo aparte.
+
+**Division (comun/partes.py, una sola regla para el 04d, 04e y 05).**
+- Parte 1, estados financieros: los estados entre si, XML contra PDF, la cartola de la CMF como testigo, la continuidad entre anios y el documento (borrador). Las notas se usan como testigo para atribuir un cruce (03j): son instrumento, no objeto evaluado. Es el titular y la escala de cobertura (celdas fondo-anio x estado).
+- Parte 2, notas (en desarrollo): todo lo que evalua las notas. Referencias (03r: nota equivocada, nota omitida) y contenido (03q: tabla de la Circular 1990; 03s: cuotas en circulacion e informacion estadistica). Por linea raiz (nota_circular1990, nota_cuotas) o por tipo (referencia_nota, referencia_omitida, nota_cuotas_serie, nota_tir_metodo, desviacion_circular1990). Va en su propio bloque del resumen, fuera de la tasa de celdas con error, del analisis de origen y del impacto.
+
+Las referencias van a la parte 2 aunque el numero se imprima en la cara del estado: su verificacion depende de partir y leer las notas, y no son un peldano de la escala de celdas. No tienen errores, solo hallazgos.
+
+**Numeros (parte 1).** Errores 850 en 640 fondo-anio (14,2%): error_PDF 425, error_XML 299, error_cruce 103, error_continuidad 23. Mueven el activo neto 128 (70 sobre el umbral del tipo). Hallazgos 1.045; con error o hallazgo 1.266 fondo-anio (28,1%). Tasa de celdas con error 3,79%. Precision 97,2% +-2,3 (243 revisados; las muestras eran todas de la parte 1).
+
+**Numeros (parte 2).** Errores 36 en 36 fondo-anio (24 de la Circular 1990, 12 de la aritmetica de cuotas). Hallazgos 185 (referencias a la nota equivocada 95, series de cuotas 83, metodo TIR 4, desviacion Circular 1990 3); 218 fondo-anio con error o hallazgo (4,8%), 143 sin caso en la parte 1. Presentacion menor: 454 lineas que omiten su nota.
+
+**Efecto.** El titular deja de mezclar escalas: 14,2% con error y 28,1% con error o hallazgo (antes, todo junto, 14,8% y 31,2%). La parte 2 se publica como adelanto con su propia cobertura y precision.

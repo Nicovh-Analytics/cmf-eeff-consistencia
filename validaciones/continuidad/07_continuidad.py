@@ -38,7 +38,7 @@ Clase de cada fondo-anio t (chequeo A):
   modificado_saldos  cambia algun saldo clave (activo neto, total activo,
                   resultado, cierre del ECP, saldo final de efectivo)
 
-Lee:      data/procesado/encabezados.csv, cuentas.csv
+Lee:      data/procesado/encabezados.csv, hechos_xml.parquet (motor/hechos.py, desde cuentas.csv)
 Escribe:  data/procesado/continuidad_resumen.csv   1 fila por fondo-anio t
           data/procesado/continuidad_detalle.csv   cifras distintas (A y B)
           data/procesado/continuidad_por_agf.csv   tasas por AGF
@@ -53,6 +53,8 @@ import sys
 from pathlib import Path
 from config import CMF_HOME
 from comun.secciones import asignar_secciones
+import catalogo
+from motor import hechos, reglas
 
 import pandas as pd
 
@@ -81,129 +83,18 @@ CODIGOS_CLAVE = {
 CASOS_CONOCIDOS = casos_conocidos("07")       # privado: verificacion/casos_conocidos.csv
 
 
-# Identidades (chequeo C). Cada codigo se escribe "ESTADO:Codigo" porque hay
-# codigos que existen en dos estados. total = suma(con signo) de las partes.
-def _t(txt):
-    return txt.split()
-
-IDENTIDADES = {
-    "ESF suma activos = total activo": ("ESF:TotalActivo", [(1, "ESF:" + c) for c in _t(
-        "EfectivoYEfectivoEquivalente ActivosFinancierosAValorRazonableConEfectoEnResultados "
-        "ActivosFinancierosAValorRazonableConEfectoEnResultadosEntregadosEnGarantia "
-        "ActivosFinancierosACostoAmortizado CuentasPorCobrarAIntermediarios "
-        "OtrasCuentasPorCobrar OtrosActivos")]),
-    "ESF suma pasivos = total pasivo": ("ESF:TotalPasivo", [(1, "ESF:" + c) for c in _t(
-        "PasivosFinancierosAValorRazonableConEfectoEnResultados CuentasPorAPagarIntermediarios "
-        "RescatesPorPagar RemuneracionesSociedadAdministradora "
-        "OtrosDocumentosYCuentasPorPagar OtrosPasivos")]),
-    "ESF activo - pasivo = activo neto": ("ESF:ActivoNetoAtribuibleALosParticipes",
-                                          [(1, "ESF:TotalActivo"), (-1, "ESF:TotalPasivo")]),
-    "ERI suma ingresos = total ingresos": ("ERI:TotalIngresosPerdidasNetosDeLaOperacion",
-        [(1, "ERI:" + c) for c in _t(
-        "InteresesYReajustes IngresosPorDividendos "
-        "DiferenciasDeCambioNetasSobreActivosFinancierosACostoAmortizado "
-        "DiferenciasDeCambioNetasSobreEfectivoYEfectivoEquivalente "
-        "CambiosNetosEnValorRazonableDeActivosYPasivosFinancierosAValorRazonableConEfectoEnResultados "
-        "ResultadoEnVentaDeInstrumentosFinancieros OtrosEri")]),
-    "ERI suma gastos = total gastos": ("ERI:TotalGastosDeOperacion", [(1, "ERI:" + c) for c in _t(
-        "ComisionDeAdministracion HonorariosPorCustodiaYAdministracion CostosDeTransaccion "
-        "OtrosGastosDeOperacion")]),
-    "ERI ingresos + gastos = utilidad": ("ERI:UtilidadPerdidaDeLaOperacionAntesDeImpuesto",
-        [(1, "ERI:TotalIngresosPerdidasNetosDeLaOperacion"), (1, "ERI:TotalGastosDeOperacion")]),
-    "ECP aportes + rescates = neto": ("ECP:AumentoNetoOriginadoPorTransaccionesDeCuotas",
-        [(1, "ECP:AportesDeCuotas"), (1, "ECP:RescateDeCuotas")]),
-    "ECP inicio + neto + resultado = cierre": ("ECP:ActivoNetoAtribuibleAParticipesAl31DeDiciembreValorCuota",
-        [(1, "ECP:ActivoNetoAtribuibleALosParticipesAl01DeEnero"),
-         (1, "ECP:AumentoNetoOriginadoPorTransaccionesDeCuotas"),
-         (1, "ECP:AumentoDisminucionDelActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionDespuesDeDistribucionDeBeneficios")]),
-    "EFE suma operacion = flujo operacion": ("EFE:FlujoNetoOriginadoPorActividadesDeLaOperacion",
-        [(1, "EFE:" + c) for c in _t(
-        "CompraDeActivosFinancieros VentaCobroDeActivosFinancieros "
-        "InteresesDiferenciasDeCambioYReajustesRecibidos LiquidacionDeInstrumentosFinancierosDerivados "
-        "DividendosRecibidos MontosPagadosASociedadAdministradoraEIntermediarios "
-        "MontosRecibidosDeSociedadAdministradoraEIntermediarios OtrosIngresosDeOperacion "
-        "OtrosGastosDeOperacionPagados")]),
-    "EFE suma financiamiento = flujo financ.": ("EFE:FlujoNetoOriginadoPorActividadesDeFinanciamiento",
-        [(1, "EFE:" + c) for c in _t("ColocacionDeCuotasEnCirculacion RescatesDeCuotasEnCirculacion Otros")]),
-    "EFE operacion + financ. = aumento neto": (
-        "EFE:AumentoNetoDeEfectivoYEfectivoEquivalente|EFE:AumentoDisminucionNetoDeEfectivoYEfectivoEquivalente",
-        [(1, "EFE:FlujoNetoOriginadoPorActividadesDeLaOperacion|EFE:FlujoNetoUtilizadoEnActividadesDeLaOperacion"),
-         (1, "EFE:FlujoNetoOriginadoPorActividadesDeFinanciamiento|EFE:FlujoNetoUtilizadoPorActividadesDeFinanciamiento")]),
-    "EFE inicial + aumento + dif.cambio = final": ("EFE:SaldoFinalDeEfectivoYEfectivoEquivalente",
-        [(1, "EFE:SaldoInicialDeEfectivoYEfectivoEquivalente"),
-         # metodo directo | metodo indirecto (76 XML 2011-2015)
-         (1, "EFE:AumentoNetoDeEfectivoYEfectivoEquivalente|EFE:AumentoDisminucionNetoDeEfectivoYEfectivoEquivalente"),
-         (1, "EFE:DiferenciasDeCambioNetasSobreEfectivoYEfectivoEquivalente")]),
-    # Identidades del generador oficial del XML (Circular 1997, planilla de la CMF) que faltaban
-    "ERI utilidad antes + impuesto = despues": ("ERI:UtilidadPerdidaDeLaOperacionDespuesDeImpuesto",
-        [(1, "ERI:UtilidadPerdidaDeLaOperacionAntesDeImpuesto"),
-         (1, "ERI:ImpuestosALasGananciasPorInversionesEnElExterior")]),
-    "ERI resultado antes distrib. = utilidad despues impuesto": (
-        "ERI:AumentoDisminucionDeActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionAntesDeDistribucionDeBeneficios",
-        [(1, "ERI:UtilidadPerdidaDeLaOperacionDespuesDeImpuesto")]),
-    "ERI resultado antes + distribucion = despues": (
-        "ERI:AumentoDisminucionDeActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionDespuesDeDistribucionDeBeneficios",
-        [(1, "ERI:AumentoDisminucionDeActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionAntesDeDistribucionDeBeneficios"),
-         (1, "ERI:DistribucionDeBeneficios")]),
-    "ECP resultado antes + distribucion = despues": (
-        "ECP:AumentoDisminucionDelActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionDespuesDeDistribucionDeBeneficios",
-        [(1, "ECP:AumentoDisminucionDelActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionAntesDeDistribucionDeBeneficios"),
-         (1, "ECP:DistribucionDeBeneficiosEnEfectivo"), (1, "ECP:DistribucionDeBeneficiosEnCuotas")]),
-    "EFE ind. suma ajustes = subtotal": ("EFE:SubtotalAjustes", [(1, "EFE:" + c) for c in _t(
-        "AjustesPorInteresesDiferenciasDeCambioYReajustesDevengadosNoRealizados "
-        "AjustesPorIngresosPorDividendosNoRealizados "
-        "AjustesPorDiferenciasDeCambioNoRealizadasSobreEfectivoYEfectivoEquivalente "
-        "AjustesPorOtrasVariacionesDeResultadosNoRealizadas")]),
-    "EFE ind. suma variaciones = subtotal": ("EFE:SubtotalEfectivoUtilizadoEnOperaciones", [(1, "EFE:" + c) for c in _t(
-        "AumentoDisminucionNetaDeCuentasPorPagarCobrarALaSociedadAdministradora "
-        "AumentoDisminucionNetaDeCuentasPorPagarCobrarAIntermediarios AumentoNetoDeOtrosDeudoresYAcreedores "
-        "AumentoNetoDeActivosFinancierosAValorRazonableConEfectoEnResultados "
-        "AumentoNetoDePasivosFinancierosAValorRazonableConEfectoEnResultados")]),
-    "EFE ind. resultado + ajustes + variaciones = flujo operacion": ("EFE:FlujoNetoUtilizadoEnActividadesDeLaOperacion",
-        [(1, "EFE:AumentoDisminucionDelActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionDespuesDeLaDistribucionDeBeneficios"),
-         (1, "EFE:SubtotalAjustes"), (1, "EFE:SubtotalEfectivoUtilizadoEnOperaciones")]),
-    "EFE ind. suma financiamiento = flujo financ.": ("EFE:FlujoNetoUtilizadoPorActividadesDeFinanciamiento",
-        [(1, "EFE:" + c) for c in _t("DistribucionesPagadasAParticipes ColocacionDeCuotasEnCirculacion "
-                                       "RescateDeCuotasEnCirculacion Otros")]),
-    "cruce ESF activo neto = ECP cierre": ("ESF:ActivoNetoAtribuibleALosParticipes",
-        [(1, "ECP:ActivoNetoAtribuibleAParticipesAl31DeDiciembreValorCuota")]),
-    "cruce ESF efectivo = EFE saldo final": ("ESF:EfectivoYEfectivoEquivalente",
-        [(1, "EFE:SaldoFinalDeEfectivoYEfectivoEquivalente")]),
-    "cruce ERI resultado = ECP resultado": (
-        "ERI:AumentoDisminucionDeActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionAntesDeDistribucionDeBeneficios",
-        [(1, "ECP:AumentoDisminucionDelActivoNetoAtribuibleAParticipesOriginadasPorActividadesDeLaOperacionAntesDeDistribucionDeBeneficios")]),
-}
+# Identidades (chequeo C): total = suma con signo de las partes, "ESTADO:Codigo" (hay codigos en dos
+# estados) y "A|B" para codigos alternativos (EFE directo | indirecto). Viven en catalogo/fm/reglas.csv
+# (tipos suma y cruce): las del generador oficial de la CMF y los cruces entre estados del proyecto.
+IDENTIDADES = catalogo.identidades_07()
 TOL_IDENTIDAD = 1       # diferencias de 1 se toleran (redondeo de sumas)
 
 
 def chequeo_identidades(cta):
     """C: identidades contables dentro de cada XML y contexto (totales del
     fondo), mas suma de series del cierre del ECP = total."""
+    filas = [reglas.por_columna(cta, identidades=IDENTIDADES)]
     tot = cta[cta["serie"] == ""]
-    w = tot.assign(col=tot["estado"] + ":" + tot["codigo"]).pivot_table(
-        index=["archivo", "contexto"], columns="col", values="valor", aggfunc="first")
-    filas = []
-    def columna(cod):
-        """'A|B' -> valor de A; si falta, el de B (codigos alternativos por plantilla)."""
-        alts = [a for a in cod.split("|") if a in w]
-        if not alts:
-            return None
-        v = w[alts[0]]
-        for a in alts[1:]:
-            v = v.fillna(w[a])
-        return v
-
-    for nombre, (total, partes) in IDENTIDADES.items():
-        t = columna(total)
-        if t is None:
-            continue
-        presentes = t.notna()                   # se evalua solo si el total esta informado
-        rhs = 0
-        for sg, c in partes:
-            v = columna(c)
-            rhs = rhs + (sg * v.fillna(0) if v is not None else 0)
-        d = pd.DataFrame({"identidad": nombre, "total": t, "suma_partes": rhs})[presentes]
-        filas.append(d)
 
     # Suma de series del cierre = cierre total (ECP)
     ser = cta[(cta["codigo"] == COD_CIERRE) & (cta["serie"] != "")] \
@@ -221,15 +112,8 @@ def chequeo_identidades(cta):
     return idt
 
 
-ENTRE_COLUMNAS = {
-    # identidad: (codigo apertura en PeriodoActual, codigo cierre en PeriodoAnterior)
-    "EFE inicial (act) = final (ant)": ("EFE:SaldoInicialDeEfectivoYEfectivoEquivalente",
-                                        "EFE:SaldoFinalDeEfectivoYEfectivoEquivalente"),
-    "ECP inicio total (act) = cierre (ant)": ("ECP:ActivoNetoAtribuibleALosParticipesAl01DeEnero",
-                                              "ECP:ActivoNetoAtribuibleAParticipesAl31DeDiciembreValorCuota"),
-    "ECP inicio (act) = ESF activo neto (ant)": ("ECP:ActivoNetoAtribuibleALosParticipesAl01DeEnero",
-                                                 "ESF:ActivoNetoAtribuibleALosParticipes"),
-}
+# apertura del periodo actual = cierre del anterior (catalogo/fm/reglas.csv, tipo continuidad)
+ENTRE_COLUMNAS = catalogo.entre_columnas_07()
 
 
 def chequeo_entre_columnas(cta):
@@ -237,17 +121,7 @@ def chequeo_entre_columnas(cta):
     periodo actual tiene que ser el cierre del periodo anterior. La validacion
     por columna no lo ve (caso visto: EFE final anterior 2.434.815 vs
     inicial actual 2.414.815, cada columna cuadra por separado)."""
-    tot = cta[cta["serie"] == ""]
-    w = tot.assign(col=tot["estado"] + ":" + tot["codigo"]).pivot_table(
-        index="archivo", columns=["contexto", "col"], values="valor", aggfunc="first")
-    filas = []
-    for nombre, (apertura, cierre) in ENTRE_COLUMNAS.items():
-        a, c = ("PeriodoActual", apertura), ("PeriodoAnterior", cierre)
-        if a not in w or c not in w:
-            continue
-        ambos = w[a].notna() & w[c].notna()
-        filas.append(pd.DataFrame({"identidad": nombre, "total": w.loc[ambos, a],
-                                   "suma_partes": w.loc[ambos, c]}))
+    filas = [reglas.entre_columnas(cta, pares=ENTRE_COLUMNAS)]
     # Por serie: cada serie del ECP, mismo nombre en ambas columnas del archivo.
     ser = cta[(cta["serie"] != "") & cta["codigo"].isin([COD_INICIO, COD_CIERRE])]
     ini = ser[(ser["contexto"] == "PeriodoActual") & (ser["codigo"] == COD_INICIO)]
@@ -305,32 +179,10 @@ def identidades_por_anio(idt, enc):
 
 
 def leer():
-    enc = pd.read_csv(DIR_PROC / "encabezados.csv",
-                      dtype={"rut": str, "rut_agf": str})
-    enc = enc[enc["es_ultimo_envio"]][
-        ["archivo", "rut", "anio", "rut_agf", "nombre_agf", "nombre_fondo"]]
-
-    cta = pd.read_csv(DIR_PROC / "cuentas.csv",
-                      usecols=["archivo", "contexto", "codigo", "serie", "valor"],
-                      dtype={"serie": str})
-    cta = cta[cta["contexto"].isin(["PeriodoActual", "PeriodoAnterior"])
-              & cta["archivo"].isin(enc["archivo"])]
-
-    # Estado financiero por orden de aparicion dentro de cada archivo-contexto.
-    asignar = asignar_secciones
-    cta["estado"] = cta.groupby(["archivo", "contexto"], sort=False)["codigo"] \
-                       .transform(lambda s: asignar(list(s)))
-
-    cta["serie"] = cta["serie"].fillna("")
-    cta["valor"] = cta["valor"].fillna(0)
-    cta = cta.merge(enc[["archivo", "rut", "anio"]], on="archivo")
-    # Algunos codigos existen en dos estados (DiferenciasDeCambioNetasSobreEfectivo...
-    # en ERI y EFE; DistribucionDeBeneficios en ERI y ECP): el estado los separa.
-    # Si aun asi se repite (codigo, serie, estado), se queda el primero.
-    n0 = len(cta)
-    cta = cta.drop_duplicates(["archivo", "contexto", "estado", "codigo", "serie"])
-    if n0 - len(cta):
-        print(f"aviso: {n0 - len(cta)} cifras duplicadas (codigo, serie) descartadas")
+    """Encabezados del ultimo envio y hechos del XML (motor/hechos.py: estado por orden de los
+    codigos, duplicados (estado, codigo, serie) descartados)."""
+    enc = hechos.ultimo_envio()[["archivo", "rut", "anio", "rut_agf", "nombre_agf", "nombre_fondo"]]
+    cta = hechos.xml()[["archivo", "contexto", "codigo", "serie", "valor", "estado", "rut", "anio"]]
     return enc, cta
 
 
