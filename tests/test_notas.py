@@ -94,7 +94,7 @@ def test_cadena_que_parte_en_la_nota_2():
 
 
 def test_numero_de_pagina_delante_del_numero_de_nota():
-    # BICE: "35 (8) Activos..." y sus continuaciones en paginas 36 y 37; el (9) largo sin coma es titulo
+    # una administradora: "35 (8) Activos..." y sus continuaciones en paginas 36 y 37; el (9) largo sin coma es titulo
     cuerpo = ("NOTAS A LOS ESTADOS FINANCIEROS\n" + "".join(f"({i}) {t}\nTexto largo de la nota del fondo mutuo con varias palabras.\n" for i, t in
                       enumerate(["Informacion general", "Bases de preparacion", "Criterios contables",
                                  "Cambios contables", "Gestion de riesgo"], 1)) +
