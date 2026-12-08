@@ -6,8 +6,9 @@ No identifica fondos ni AGF: las AGF se agrupan por su tasa de error contra la t
 
 Lee:      encabezados.csv, cruce_resumen.csv, pdf_sin_estados.csv (03f), casos_unicos.csv (04c),
           perfil_estado.csv y perfil_agf.csv (04d); origen.csv (04e); precision.csv si existe (muestras de precision)
-Escribe:  data/procesado/resumen_v1.csv (indicador, valor, detalle) y por_tipo.csv (por tipo de caso: casos,
-          fondo-anio con al menos uno y su % sobre los fondo-anio con XML y PDF)
+Escribe:  data/procesado/resumen_v1.csv (indicador, valor, detalle), por_tipo.csv (por tipo de caso: casos,
+          fondo-anio con al menos uno y su % sobre los fondo-anio con XML y PDF) y por_grupo.csv (lo mismo por
+          grupo de presentacion, comun/presentacion.py)
 """
 import math
 import sys
@@ -17,6 +18,7 @@ import pandas as pd
 
 from config import CMF_HOME
 from comun.partes import es_contenido_nota
+from comun.presentacion import ETIQUETA, grupo
 
 P = CMF_HOME / "procesado"
 MENOR = {"referencia_omitida"}      # presentacion menor: fuera del titular
@@ -167,14 +169,25 @@ def main():
                 f"NIC 1.113: la cuenta cita su nota otro anio y este no (el XML tampoco), con la nota en el PDF; "
                 f"{me_n[['rut', 'anio_doc']].drop_duplicates().shape[0]} fondo-anio; fuera del 'con error o hallazgo'")
     clase_de = lambda d, e, men: np.where(d.index.isin(e.index), "error", np.where(men, "menor", "hallazgo"))
-    pt = (pd.concat([cu.assign(parte=1, clase=clase_de(cu, err, menor)),
-                     cn.assign(parte=2, clase=clase_de(cn, err_n, menor_n))])
-            .assign(fa=lambda d: d["rut"] + "_" + d["anio_doc"].astype(str))
-            .groupby(["parte", "clase", "tipo"]).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique"))
-            .reset_index().sort_values(["parte", "clase", "casos"], ascending=[True, True, False]))
-    pt["pct_fondo_anio"] = (pt["fondo_anio"] / len(con_pdf) * 100).round(2)
-    pt["casos_por_fondo_anio"] = (pt["casos"] / pt["fondo_anio"]).round(2)
-    pt.to_csv(P / "por_tipo.csv", index=False, encoding="utf-8-sig")
+    todos = (pd.concat([cu.assign(parte=1, clase=clase_de(cu, err, menor)),
+                        cn.assign(parte=2, clase=clase_de(cn, err_n, menor_n))])
+               .assign(fa=lambda d: d["rut"] + "_" + d["anio_doc"].astype(str)))
+    todos["grupo"] = grupo(todos, todos["parte"])
+
+    def por(claves, orden):
+        t = (todos.groupby(claves).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique")).reset_index()
+             .sort_values(orden, ascending=[True, True, False]))
+        t["pct_fondo_anio"] = (t["fondo_anio"] / len(con_pdf) * 100).round(2)
+        t["casos_por_fondo_anio"] = (t["casos"] / t["fondo_anio"]).round(2)
+        return t
+    por(["parte", "clase", "grupo", "tipo"], ["parte", "clase", "casos"]).to_csv(
+        P / "por_tipo.csv", index=False, encoding="utf-8-sig")
+    pg = por(["parte", "clase", "grupo"], ["parte", "clase", "casos"])
+    pg.insert(3, "etiqueta", pg["grupo"].map(ETIQUETA).fillna(pg["grupo"]))
+    pg.to_csv(P / "por_grupo.csv", index=False, encoding="utf-8-sig")
+    sg = todos[todos["grupo"] == "sin_grupo"]
+    if len(sg):
+        out("tipos sin grupo de presentacion", len(sg), " | ".join(sg["tipo"].astype(str).unique()))
     # hallazgo del modelo CMF: una glosa oficial que dice cobro y pago a la vez, y cuantos la copian
     fm = P / "formato_modelo.csv"
     if fm.exists():
