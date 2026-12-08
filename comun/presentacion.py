@@ -18,7 +18,8 @@ Parte 1, hallazgos (no son error de cifra):
                   reclasificacion, cuenta sin equivalente en el XML, criterio de la AGF)
   por_confirmar   puede ser error, falta testigo: cuenta cruzada con solo el PDF vecino de testigo (cruce_pdf,
                   hasta remuestrear) y diferencia PDF/XML de una linea sin otra etapa que la confirme
-  reexpresion     el anio siguiente cambia la cifra en ambos documentos (cambio de criterio o moneda)
+  reexpresion     el anio siguiente cambia la cifra en ambos documentos (cambio de criterio o moneda), o el
+                  saldo inicial suma un fondo absorbido (posible_fusion)
   valorizacion    la medicion no calza con la de la CMF (ajuste a mercado, envio diario, medicion incoherente)
   documento       el documento mismo: borrador publicado, pagina repetida
 
@@ -34,7 +35,7 @@ HALLAZGOS = {
     "desglose": "apertura", "agregacion_xml": "apertura", "sin_cuenta_xml": "apertura", "criterio": "apertura",
     "reclasificacion": "apertura",
     "cruce_pdf": "por_confirmar", "diferencia_pdf_xml": "por_confirmar",
-    "reexpresion": "reexpresion",
+    "reexpresion": "reexpresion", "posible_fusion": "reexpresion",     # fusion sumada al saldo inicial
     "ajuste_mercado_cmf": "valorizacion", "difiere_envio_diario": "valorizacion",
     "medicion_incoherente": "valorizacion",
     "documento_borrador": "documento", "pagina_repetida": "documento",
@@ -62,3 +63,55 @@ def grupo(casos, parte):
     p1 = tipo.map(ERRORES).fillna(tipo.map(HALLAZGOS))
     p2 = tipo.map(NOTAS).fillna(lin.map(LINEA_NOTA))
     return p1.where(parte == 1, p2).fillna("sin_grupo")
+
+
+# ---------------------------------------------------------------------------
+# Mecanismo: COMO se detecto el caso (revision 2026-12-07). El grupo dice que le pasa a la cifra; el mecanismo,
+# contra que se comparo. Un descuadre interno (la aritmetica del propio estado) no depende de cual documento
+# manda; una diferencia entre documentos si. Por eso el titular puede separarlos.
+# ---------------------------------------------------------------------------
+MECANISMO_FUENTE = {
+    "03b": "interno", "03c": "interno", "03d": "interno", "07": "interno",
+    "03i": "testigo_cmf",
+    "04b": "entre_anios",
+    "04": "entre_documentos", "03b_xml": "entre_documentos", "03j": "entre_documentos", "lector": "entre_documentos",
+    "03f": "documento", "03t": "documento",
+    "03l": "valorizacion", "03h": "formato", "03d_glosa": "formato",
+    "03q": "notas", "03r": "notas", "03s": "notas",
+}
+# el primero gana cuando un caso tiene senales de varios: lo mas indiscutible primero
+ORDEN_MECANISMO = ["interno", "testigo_cmf", "entre_anios", "entre_documentos", "documento", "valorizacion",
+                   "formato", "notas", "otro"]
+ETIQUETA_MECANISMO = {
+    "interno": "No cuadra por dentro", "testigo_cmf": "Difiere de la CMF", "entre_anios": "Difiere entre anios",
+    "entre_documentos": "Difiere PDF vs XML", "documento": "Documento", "valorizacion": "Valorizacion",
+    "formato": "Formato", "notas": "Notas", "otro": "Otro",
+}
+# identidades que cruzan columnas: inicio del anio (act) contra cierre del anterior (ant)
+RE_ENTRE_ANIOS = r"^continuidad/|\(act\).*\(ant\)"
+
+
+def mecanismo_senal(senales):
+    """Mecanismo de cada senal por su fuente; las identidades entre columnas (03d continuidad, 07 act/ant)
+    comparan dos anios, no el estado consigo mismo."""
+    m = senales["fuente"].astype(str).map(MECANISMO_FUENTE).fillna("otro")
+    cruza = senales["linea"].astype(str).str.contains(RE_ENTRE_ANIOS, regex=True)
+    return m.where(~((m == "interno") & cruza), "entre_anios")
+
+
+def mecanismo(senales):
+    """Un mecanismo por caso_id, de las senales de su misma clase (error en un caso con error; si no,
+    presentacion). cuadre_interno: alguna senal de error del caso es un descuadre interno."""
+    s = senales[senales["caso_id"].notna()].copy()
+    s["mec"] = mecanismo_senal(s)
+    s["rango"] = s["mec"].map({m: i for i, m in enumerate(ORDEN_MECANISMO)})
+    es_err = s["clase"] == "error"
+    con_err = s.loc[es_err, "caso_id"].unique()
+    propia = es_err | (~s["caso_id"].isin(con_err) & (s["clase"] == "presentacion"))
+    base = s[propia]
+    base = pd.concat([base, s[~s["caso_id"].isin(base["caso_id"])]])     # caso sin senal propia: todas
+    mec = base.sort_values("rango").drop_duplicates("caso_id").set_index("caso_id")["mec"]
+    interno = s[es_err & (s["mec"] == "interno")]["caso_id"].unique()
+    out = mec.rename("mecanismo").reset_index()
+    out["cuadre_interno"] = out["caso_id"].isin(interno)
+    return out

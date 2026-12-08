@@ -41,6 +41,7 @@ import sys
 import pandas as pd
 
 from config import CMF_HOME, casos_conocidos, fusiones, umbral_materialidad
+from comun.presentacion import mecanismo
 
 P = CMF_HOME / "procesado"
 TOL = 2
@@ -968,6 +969,7 @@ def agregar_localizacion(c):
 def main():
     t = agrupar(senales())
     c = tipificar(t)
+    c = c.merge(mecanismo(t), on="caso_id", how="left")      # contra que se comparo (comun/presentacion.py)
     enc = pd.read_csv(P / "encabezados.csv", dtype={"rut": str})
     enc = enc[enc["es_ultimo_envio"]][["rut", "anio", "nombre_agf"]].rename(columns={"anio": "anio_doc"})
     c = c.merge(enc, on=["rut", "anio_doc"], how="left")

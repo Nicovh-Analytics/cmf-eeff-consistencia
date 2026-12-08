@@ -37,7 +37,7 @@ import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from config import CMF_HOME
+from config import CMF_HOME, PROCESOS
 
 import pandas as pd
 
@@ -48,7 +48,7 @@ DIR_TEXTO = CMF_HOME / "texto_pdf"
 
 # --- Etapa 1 ---
 MAX_PAGINAS = 25          # los estados estan al inicio; las notas no se cachean
-N_PROCESOS = max(1, (os.cpu_count() or 2) - 2)   # deja dos nucleos libres
+N_PROCESOS = PROCESOS          # config.py (CMF_PROCESOS)
 
 # Texto espaciado (ej. "2 .5 6 1 .2 9 8"): algunas tablas tienen las letras
 # mas separadas que el umbral por defecto de pdfplumber (3 pt). Esas paginas

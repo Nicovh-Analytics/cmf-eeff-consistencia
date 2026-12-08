@@ -38,12 +38,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from config import CMF_HOME
+from config import CMF_HOME, PROCESOS
 
 DIR_PROC = CMF_HOME / "procesado"
 DIR_ARCHIVOS = CMF_HOME / "archivos"
 DIR_COORDS = CMF_HOME / "coords_pdf"
-N_PROCESOS = max(1, (os.cpu_count() or 2) - 2)
+N_PROCESOS = PROCESOS          # config.py (CMF_PROCESOS)
 MAX_PAG = 15
 VERSION = 1
 ECP_VERSION = 2      # 2: con paginas apaisadas giradas (comun.ocr.ocr_orientada); se rehace el pase --ecp

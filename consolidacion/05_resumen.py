@@ -18,7 +18,7 @@ import pandas as pd
 
 from config import CMF_HOME
 from comun.partes import es_contenido_nota
-from comun.presentacion import ETIQUETA, grupo
+from comun.presentacion import ETIQUETA, ETIQUETA_MECANISMO, grupo, mecanismo_senal
 
 P = CMF_HOME / "procesado"
 MENOR = {"referencia_omitida"}      # presentacion menor: fuera del titular
@@ -35,6 +35,36 @@ def wilson(k, n, z=1.96):
 
 def verdad(s):
     return s.astype(str).str.strip().str.lower().isin(["true", "si", "1", "1.0"])
+
+
+def cuadre_por_documento(err, con_pdf, out):
+    """Fondo-anio cuyo PDF / XML no cuadra por dentro (03b, 03c, 03d, 07 C), solo con errores de la parte 1.
+    La senal dice el documento (PDF, XML; PDF+XML = el error viene del origen y esta en los dos). Denominador
+    del PDF: fondo-anio con algun subtotal ubicado por el 03b (si no se leyo, no se pudo evaluar); del XML:
+    fondo-anio con XML y PDF (el 07 evalua todo XML). Escribe cuadre_por_documento.csv (sin RUT: por anio)."""
+    sen = pd.read_csv(P / "casos_unicos_senales.csv", dtype={"rut": str}, low_memory=False)
+    sen = sen[sen["caso_id"].isin(err["caso_id"]) & (sen["clase"] == "error")]
+    sen = sen[mecanismo_senal(sen) == "interno"]
+    doc = sen["documento"].astype(str)
+    fa = lambda m: set(zip(sen.loc[m, "rut"], sen.loc[m, "anio_doc"].astype(int)))
+    mal = {"PDF": fa(doc.str.contains("PDF")), "XML": fa(doc.str.contains("XML"))}
+    ambos = fa(doc == "PDF+XML")
+    est = pd.read_csv(P / "estructura_efe.csv", dtype={"rut": str}, usecols=["rut", "anio", "ubicado"])
+    ev_pdf = set(zip(est.loc[verdad(est["ubicado"]), "rut"], est.loc[verdad(est["ubicado"]), "anio"].astype(int)))
+    base = set(zip(con_pdf["rut"], con_pdf["anio"].astype(int)))
+    ev = {"PDF": ev_pdf & base, "XML": base}
+    filas = []
+    for d in ("PDF", "XML"):
+        m = mal[d] & ev[d]
+        out(f"{d} que no cuadra por dentro (parte 1)", len(m),
+            f"{len(m) / max(len(ev[d]), 1):.1%} de {len(ev[d])} fondo-anio evaluados"
+            + (f"; en el PDF y el XML a la vez (error de origen) {len(ambos & base)}" if d == "XML" else ""))
+        for a in sorted({a for _, a in ev[d]}):
+            n_ev = sum(1 for _, x in ev[d] if x == a)
+            n_m = sum(1 for _, x in m if x == a)
+            filas.append(dict(documento=d, anio=a, evaluados=n_ev, no_cuadra=n_m,
+                              pct=round(n_m / n_ev * 100, 2) if n_ev else float("nan")))
+    pd.DataFrame(filas).to_csv(P / "cuadre_por_documento.csv", index=False, encoding="utf-8-sig")
 
 
 def main():
@@ -180,14 +210,24 @@ def main():
         t["pct_fondo_anio"] = (t["fondo_anio"] / len(con_pdf) * 100).round(2)
         t["casos_por_fondo_anio"] = (t["casos"] / t["fondo_anio"]).round(2)
         return t
-    por(["parte", "clase", "grupo", "tipo"], ["parte", "clase", "casos"]).to_csv(
-        P / "por_tipo.csv", index=False, encoding="utf-8-sig")
+    pt = por(["parte", "clase", "grupo", "tipo"], ["parte", "clase", "casos"])
+    pt.to_csv(P / "por_tipo.csv", index=False, encoding="utf-8-sig")
     pg = por(["parte", "clase", "grupo"], ["parte", "clase", "casos"])
     pg.insert(3, "etiqueta", pg["grupo"].map(ETIQUETA).fillna(pg["grupo"]))
     pg.to_csv(P / "por_grupo.csv", index=False, encoding="utf-8-sig")
     sg = todos[todos["grupo"] == "sin_grupo"]
     if len(sg):
         out("tipos sin grupo de presentacion", len(sg), " | ".join(sg["tipo"].astype(str).unique()))
+    if "mecanismo" in todos:
+        p1 = todos[(todos["parte"] == 1) & todos["clase"].isin(["error", "hallazgo"])]
+        pm = por(["parte", "clase", "mecanismo"], ["parte", "clase", "casos"])
+        pm.insert(3, "etiqueta", pm["mecanismo"].map(ETIQUETA_MECANISMO).fillna(pm["mecanismo"]))
+        pm.to_csv(P / "por_mecanismo.csv", index=False, encoding="utf-8-sig")
+        e1 = p1[p1["clase"] == "error"]
+        out("parte 1, errores por mecanismo", len(e1),
+            " | ".join(f"{ETIQUETA_MECANISMO.get(m, m)} {n}" for m, n in e1["mecanismo"].value_counts().items())
+            + f"; con algun descuadre interno {int(verdad(e1['cuadre_interno']).sum())}")
+        cuadre_por_documento(e1, con_pdf, out)
     # hallazgo del modelo CMF: una glosa oficial que dice cobro y pago a la vez, y cuantos la copian
     fm = P / "formato_modelo.csv"
     if fm.exists():
@@ -218,12 +258,12 @@ def main():
     pa = pd.read_csv(P / "perfil_agf.csv", dtype={"rut_agf": str})
     k_tot, n_tot = pa["con_error"].sum(), pa["evaluables"].sum()
     g = k_tot / n_tot
-    def grupo(k, n):
+    def grupo_agf(k, n):
         if n < MIN_EVALUABLES_AGF:
             return "pocas celdas"
         lo, hi = wilson(k, n)
         return "bajo" if hi < g else "alto" if lo > g else "indistinguible"
-    pa["grupo"] = [grupo(k, n) for k, n in zip(pa["con_error"], pa["evaluables"])]
+    pa["grupo"] = [grupo_agf(k, n) for k, n in zip(pa["con_error"], pa["evaluables"])]
     out("tasa global de celdas con error", f"{g:.2%}", f"{int(k_tot)} de {int(n_tot)} celdas evaluables")
     for gr, h in pa.groupby("grupo"):
         tasas = h["con_error"] / h["evaluables"].where(h["evaluables"] > 0)
