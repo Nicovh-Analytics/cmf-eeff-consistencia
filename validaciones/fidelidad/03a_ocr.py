@@ -9,9 +9,11 @@ Complemento del 03a para lo que pdfplumber no puede leer:
     (fuente sin tabla de caracteres; una plantilla de 2018). Se buscan en el cache del 03a
     (paginas de comun.lector.paginas_lector) y se hace OCR de las que tienen mayoria "(cid:",
     y de las que traen el titulo de un estado con la tabla como imagen.
-  - con --sin-texto: PDF escaneados completos (estado "sin_texto" del 03). Se hace
-    OCR de las primeras MAX_PAG paginas y se guardan las que tienen el titulo de un
-    estado y montos.
+  - con --sin-texto: PDF escaneados completos (estado "sin_texto" del 03) y PDF con texto donde el 03 no
+    ubico los estados ("sin_paginas_de_estados"). Si el 03n_ocr ya leyo el PDF completo (texto_notas_ocr),
+    se eligen las paginas con el titulo de un estado y montos, mas las de entremedio (el ECP sin titulo), y
+    solo esas pasan por el OCR con coordenadas; si no, las primeras MAX_PAG (revision 2026-12-08: los 306
+    fondo-anio sin estados del inventario, 289 de fondos no vigentes y casi todos de 2011-2015).
   - con --ecp: PDF escaneados que ya tienen cache: OCR de las paginas ENTRE los estados ya
     guardados que no estan en el cache (el ECP suele ir entre el ERI y el EFE y se perdia: su
     titulo no calzaba con RE_TITULO, o la pagina del comparativo no trae titulo; o venia apaisada).
@@ -51,6 +53,19 @@ ECP_VERSION = 2      # 2: con paginas apaisadas giradas (comun.ocr.ocr_orientada
 RE_TITULO = re.compile(r"estados?\s+de\s+(situaci[oó]n\s+financiera|resultados?\s+integral"
                        r"|cambios?\s+en\s+((el|los)\s+)?(activos?\s+netos?|patrimonio)|flujos?\s+de\s+efectivo)", re.I)
 RE_MONTO = re.compile(r"\(?\d{1,3}(?:\.\d{3})+\)?")
+DIR_TEXTO_OCR = CMF_HOME / "texto_notas_ocr"      # 03n_ocr: texto por pagina, sin coordenadas
+
+
+def paginas_por_texto(rut, anio, pdf):
+    """Paginas (desde 1) de los estados segun el texto OCR del 03n_ocr: las que traen el titulo de un estado y
+    5+ montos, y las de entremedio (el ECP o el comparativo pueden venir sin titulo). [] si no hay texto."""
+    ruta = DIR_TEXTO_OCR / str(rut) / str(anio) / (Path(pdf).stem + ".json")
+    try:
+        pags = json.loads(ruta.read_text(encoding="utf-8")).get("paginas") or []
+    except (OSError, ValueError):
+        return []
+    est = [i + 1 for i, tx in enumerate(pags) if RE_TITULO.search(tx or "") and len(RE_MONTO.findall(tx)) >= 5]
+    return list(range(est[0], est[-1] + 1)) if est else []
 
 
 def ruta_ocr(rut, anio, pdf):
@@ -114,7 +129,8 @@ def tarea(args):
     salida["intentadas"] = sorted(set(salida.get("intentadas") or map(int, salida["paginas"])) | set(paginas))
     try:
         res = ocr_pdf(DIR_ARCHIVOS / str(rut) / str(anio) / pdf, paginas, lang=_LANG)
-        ok = ((lambda d: len(RE_MONTO.findall(" ".join(w[0] for w in d["palabras"]))) >= 5) if filtrar == "montos"
+        con_montos = lambda d: len(RE_MONTO.findall(" ".join(w[0] for w in d["palabras"]))) >= 5  # noqa: E731
+        ok = (con_montos if filtrar in ("montos", "estado_o_montos")
               else es_pagina_de_estado if filtrar else (lambda d: True))
         salida["paginas"].update({str(p): d for p, d in res.items() if ok(d)})
         if filtrar == "montos":
@@ -150,14 +166,31 @@ def main():
         cache = ruta_ocr(r.rut, r.anio, r.pdf)
         if not pdf.exists():
             continue
+        rescate = False
         if r.estado in ("ok", "sin_paginas_de_estados"):
             sin_tabla = ([int(p) for p in r.paginas_sin_tabla.split(",") if p.strip().isdigit()]
                          if r.estado == "ok" and isinstance(r.paginas_sin_tabla, str) else [])
             cid = paginas_cid(r.rut, r.anio, r.pdf)
             n_cid += bool(cid)
             paginas, filtrar = sorted(set(sin_tabla) | set(cid)), False
+            rescate = not paginas and sin_texto and r.estado == "sin_paginas_de_estados"
+            if not paginas and not rescate:
+                continue
+        if rescate or (sin_texto and r.estado == "sin_texto"):
+            por_texto = paginas_por_texto(r.rut, r.anio, r.pdf)
+            paginas = por_texto or list(range(1, MAX_PAG + 1))
+            filtrar = "estado_o_montos" if por_texto else True
+            previo = leer_gz(cache) if cache.exists() else None
+            if previo is not None:
+                if previo.get("error"):
+                    continue
+                hechas = set(previo.get("intentadas") or map(int, previo["paginas"]))
+                paginas = [p for p in paginas if p not in hechas]
             if not paginas:
                 continue
+            tareas.append((r.rut, int(r.anio), r.pdf, paginas, filtrar, previo))
+            continue
+        if r.estado in ("ok", "sin_paginas_de_estados"):
             previo = None
             if cache.exists() and cache.stat().st_mtime >= pdf.stat().st_mtime:
                 previo = leer_gz(cache)
@@ -177,10 +210,6 @@ def main():
             if not paginas:
                 continue
             filtrar = "montos"
-        elif sin_texto and r.estado == "sin_texto":
-            if cache.exists() and cache.stat().st_mtime >= pdf.stat().st_mtime:
-                continue
-            paginas, filtrar, previo = list(range(1, MAX_PAG + 1)), True, None
         else:
             continue
         tareas.append((r.rut, int(r.anio), r.pdf, paginas, filtrar, previo))
