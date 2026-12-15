@@ -82,7 +82,13 @@ def main():
     out("fondo-anio con XML y PDF", len(con_pdf), f"{len(con_pdf) / len(fa):.1%} del universo")
     sp = P / "pdf_sin_estados.csv"
     if sp.exists():
-        out("PDF sin estados legibles", len(pd.read_csv(sp)), "0 paginas, solo opinion del auditor o escaneado sin OCR")
+        se = pd.read_csv(sp)
+        sin_pdf = int((pd.to_numeric(se["pdf_paginas"], errors="coerce").fillna(0) < 1).sum())
+        cu_t = pd.read_csv(P / "casos_unicos.csv", usecols=["tipo"])["tipo"].astype(str)
+        sin_est = int((cu_t == "pdf_sin_estados").sum())
+        out("PDF sin estados ubicados", len(se),
+            f"{sin_est} el PDF publicado no trae los estados (solo notas o 1-2 paginas; hallazgo); {sin_pdf} sin PDF "
+            f"(no disponible o no abre); {len(se) - sin_est - sin_pdf} con los estados presentes que el lector no lee")
 
     # cobertura (escalera del 04d)
     pe = pd.read_csv(P / "perfil_estado.csv", dtype={"rut": str})
@@ -240,10 +246,18 @@ def main():
             f"misma cifra en t y t+1: {int(verdad(err['repite_t1'].fillna(False)).sum())}")
 
     # precision (de las muestras revisadas a mano; el detalle de los veredictos es privado)
+    # v2.7 (2026-12): muestra nueva de 60 errores de la parte 1 estratificada por mecanismo, y muestra de lo que el
+    # pipeline deja como lectura en paginas OCR (verificacion/precision_v27.py)
+    p7 = P / "precision_v27.csv"
+    if p7.exists():
+        for r in pd.read_csv(p7).itertuples():
+            pob = f"; {int(r.poblacion)} errores en el estrato" if pd.notna(r.poblacion) else ""
+            out(f"precision v2.7 {r.medida}" + ("" if r.estrato == "total" else f" {r.estrato}"), r.precision,
+                f"IC 95% {r.ic95}; {int(r.aciertos)} de {int(r.revisados)}{pob}")
     pr = P / "precision.csv"
     if pr.exists():
         for r in pd.read_csv(pr).itertuples():
-            out(f"precision {r.tipo}", r.precision, f"IC 95% {r.ic95}; {r.revisados} revisados")
+            out(f"precision v2.6 {r.tipo}", r.precision, f"IC 95% {r.ic95}; {r.revisados} revisados")
     else:
         out("precision", "-", "sin precision.csv (verificacion/precision_combinada.py)")
     # la muestra de precision es anterior al 03j: los errores que solo ve el 03j (cuenta cruzada en el XML)
