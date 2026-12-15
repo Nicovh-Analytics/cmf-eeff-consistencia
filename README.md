@@ -205,6 +205,10 @@ tests/                      tests unitarios (pytest)
 docs/                       decisiones, cambios por versión, etapas, resultados por etapa, contraste IFRS, mapa
 ```
 
+## Sobre el uso de IA
+
+Este proyecto se desarrolló con Claude (Anthropic) como asistente de programación y análisis. Gran parte del código surgió de esa colaboración: yo definí las preguntas, el criterio de auditoría (qué cuadra contra qué, qué documento sirve de testigo, qué es error y qué es presentación, el umbral de materialidad) y la interpretación de los resultados; revisé y ejecuté cada etapa y revisé a mano las muestras de precisión contra los documentos originales. Varias hipótesis, mías y de la IA, se descartaron al contrastarlas con los datos; quedan en [`docs/decisiones.md`](docs/decisiones.md). La consulta a la CMF y la responsabilidad por lo publicado son mías.
+
 ---
 
 Autor: Nicolás Valdenegro H. — Contador Auditor. Proyecto personal de portafolio en análisis de datos.
