@@ -10,7 +10,8 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent      # raiz del repo (config.py vive ahi)
 
-CMF_HOME = Path(os.environ.get("CMF_HOME", r"D:\data\cmf-eeff"))
+# Datos fuera del repo: variable de entorno CMF_HOME; sin ella, data/ dentro del repo (no se versiona)
+CMF_HOME = Path(os.environ.get("CMF_HOME", RAIZ / "data"))
 # Procesos en paralelo de las etapas que leen PDF. Por defecto deja dos nucleos libres; con un disco externo que
 # se desconecta bajo carga (revision 2026-12-08), bajarlo: CMF_PROCESOS=4 python run.py
 PROCESOS = max(1, int(os.environ.get("CMF_PROCESOS", (os.cpu_count() or 2) - 2)))

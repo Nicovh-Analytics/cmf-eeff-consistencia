@@ -1,11 +1,11 @@
 """
-05 - Cifras de portada de la v1 (fondos mutuos): universo, cobertura, errores, precision y AGF.
+05 - Cifras de portada (fondos mutuos): universo, cobertura, errores, precision y AGF.
 
 No identifica fondos ni AGF: las AGF se agrupan por su tasa de error contra la tasa global
 (intervalo de Wilson): bajo / indistinguible / alto, y aparte las que tienen pocas celdas evaluables.
 
 Lee:      encabezados.csv, cruce_resumen.csv, pdf_sin_estados.csv (03f), casos_unicos.csv (04c),
-          perfil_estado.csv y perfil_agf.csv (04d); origen.csv (04e); precision.csv si existe (muestras de precision)
+          perfil_estado.csv y perfil_agf.csv (04d); origen.csv (04e); precision_v27.csv y precision.csv (v2.6) si existen (muestras de precision)
 Escribe:  data/procesado/resumen_v1.csv (indicador, valor, detalle), por_tipo.csv (por tipo de caso: casos,
           fondo-anio con al menos uno y su % sobre los fondo-anio con XML y PDF) y por_grupo.csv (lo mismo por
           grupo de presentacion, comun/presentacion.py)

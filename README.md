@@ -177,11 +177,11 @@ pip install -r requirements.txt
 python run.py --lista          # etapas disponibles
 python run.py                  # pipeline completo (la descarga es lenta y reanudable)
 python run.py --solo 03b       # una etapa
-python run.py --desde 04       # desde una etapa en adelante
+python run.py --desde 04       # desde una etapa en adelante (la última, 05i, es el inventario del universo)
 pytest -q                      # tests (no requieren datos ni red)
 ```
 
-El OCR requiere Tesseract instalado (con el idioma español); si no está, la etapa se omite con un aviso. Los datos van en la carpeta definida por `CMF_HOME` (variable de entorno).
+El OCR requiere Tesseract instalado (con el idioma español); si no está, la etapa se omite con un aviso. Los datos van en la carpeta definida por la variable de entorno `CMF_HOME` (sin ella, `data/` dentro del repo). Las etapas que leen PDF usan todos los núcleos menos dos; `CMF_PROCESOS=4 python run.py` los limita (útil con un disco externo que se desconecta bajo carga).
 
 Los datos (`data/`) y las planillas de verificación manual (`verificacion/`) no se versionan.
 
