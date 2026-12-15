@@ -32,6 +32,8 @@
 | 4f | `04f_impacto.py` | **Impacto:** la diferencia de cada caso sobre el activo neto del fondo, contra el umbral de error de valor cuota de su tipo de fondo (el tipo sale de la Nota 1, etapa `03k`). |
 | 4d | `04d_perfil_estado.py` | **Escalera de verificación** por fondo-año y estado: qué se pudo verificar y qué quedó limpio. |
 | 5 | `05_resumen.py` | Cifras de portada. |
+| 5i | `herramientas/inventario.py` | Universo: cada fondo-año legible o no, con el motivo; tasas de errores y hallazgos sobre lo legible por lectura, año y vigencia. |
+| 5s | `05s_segmentos.py` | Segmentos: cada fondo-año legible y cada estado (ESF, ERI, EFE, ECP) como limpio, solo hallazgos, un error o varios errores, cruzado por lectura, ECP confiable, vigencia y año. |
 | 6 | `06_ficha.py` | Ficha Excel por caso: XML, PDF y año anterior, lado a lado, para revisión manual. |
 | 7 | `07_continuidad.py` | **Continuidad:** compara el comparativo de cada año con el original del año anterior, el arrastre de saldos y las identidades contables dentro del XML (incluidas las 23 del generador oficial de la CMF). |
 

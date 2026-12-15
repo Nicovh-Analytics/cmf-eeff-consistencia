@@ -52,6 +52,7 @@ ETAPAS = [
 ("04f", "consolidacion/04f_impacto.py",                "impacto: dif / activo neto y umbral del tipo",   True,  []),
 ("05",  "consolidacion/05_resumen.py",                 "cifras de portada",                              True,  []),
 ("05i", "herramientas/inventario.py",                   "universo: legibles, no legibles y tasas sobre lo legible", True, []),
+("05s", "consolidacion/05s_segmentos.py",               "segmentos por errores y hallazgos (fondo-anio y estado)", True, []),
 ("06",  "consolidacion/06_ficha.py",                   "fichas de verificacion (requiere muestra)",      False, ["--muestra"]),
 ]
 IDS = [e[0] for e in ETAPAS]

@@ -96,7 +96,7 @@ El pipeline (`run.py`) corre en cinco bloques:
 
 Antes de muestrear se diagnostica la base, no se corrige caso a caso: el inventario dice qué se puede leer y por qué no lo demás, y tres diagnósticos (`herramientas/diag_lectura.py`, `diag_plantilla.py`, `diag_sin_estados.py`) clasifican cada diferencia entre el PDF y el XML por su huella (un dígito, otra columna, otra fila, monto no leído, página completa) para corregir lo sistemático del lector primero y revisar a mano solo lo que queda.
 
-La tabla completa de etapas y scripts está en [`docs/etapas.md`](docs/etapas.md); los resultados de cada etapa por sí sola, en [`docs/resultados_por_etapa.md`](docs/resultados_por_etapa.md); cada regla y el caso que la originó, en [`docs/decisiones.md`](docs/decisiones.md).
+La tabla completa de etapas y scripts está en [`docs/etapas.md`](docs/etapas.md); los resultados de cada etapa por sí sola, en [`docs/resultados_por_etapa.md`](docs/resultados_por_etapa.md); los parámetros del lector del PDF y del OCR y cuánto rinde, en [`docs/lectura.md`](docs/lectura.md); cada regla y el caso que la originó, en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Validación
 
@@ -177,7 +177,7 @@ pip install -r requirements.txt
 python run.py --lista          # etapas disponibles
 python run.py                  # pipeline completo (la descarga es lenta y reanudable)
 python run.py --solo 03b       # una etapa
-python run.py --desde 04       # desde una etapa en adelante (la última, 05i, es el inventario del universo)
+python run.py --desde 04       # desde una etapa en adelante (05i: inventario del universo; 05s: segmentos)
 pytest -q                      # tests (no requieren datos ni red)
 ```
 
@@ -196,7 +196,7 @@ validaciones/estructura/    03b subtotales, 03c identidades, 03d ECP, 03e compar
 validaciones/formato/       03h formato, 03l medición, 03q Circular 1990, 03r referencias, 03s cuotas, 03t borrador
 validaciones/testigos/      03i cartola diaria CMF, 03j cuentas cruzadas
 validaciones/continuidad/   07 comparativo vs año anterior e identidades del XML
-consolidacion/              04 candidatos, 04b casos, 04c conteo único, 04d escalera, 04e origen, 04f impacto, 05 resumen, 06 ficha
+consolidacion/              04 candidatos, 04b casos, 04c conteo único, 04d escalera, 04e origen, 04f impacto, 05 resumen, 05s segmentos, 06 ficha
 motor/                      hechos del XML y del PDF, lecturas y reglas comunes
 catalogo/                   cuentas e identidades del modelo CMF, como datos
 comun/                      lectores por coordenadas, OCR, secciones, emparejamiento
