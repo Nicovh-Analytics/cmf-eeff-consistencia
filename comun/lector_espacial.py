@@ -38,15 +38,49 @@ RE_NUMTOK = re.compile(r"^\(*[-−–—]?[\d.]*\d[\d.]*(,\d{2})?\)*$|^\($|^[-�
 RE_GUION = re.compile(r"^[-−–—]$")
 RE_MILES_OK = re.compile(r"\d{1,3}(?:\.\d{3})*")
 RE_MILES_COMA = re.compile(r"^\(?-?\d{1,3}(?:[.,]\d{3})+\)?[.,]?$")
+GAP_ANIOS = 8.0     # anios del encabezado en lineas vecinas (2011: 114 y 118 pt)
+TOL_ANIO_MAX = 35.0  # anio del encabezado centrado sobre una columna ancha (2011 OCR: 24 pt del borde)
 TOL_CORRIDO = 32.0   # monto alineado a la izquierda bajo un subrayado mas ancho (precision 04c: 3.642 a 28 pt)
+
+
+RE_BORDE = re.compile(r"^[|\[\]]+|[|\[\]]+$")
+# OCR: un monto partido en dos palabras por un espacio entre grupos de miles ("50.032" "665", "45" "123.456").
+# Se leia solo una parte (muestra OCR v2.7: 5 de 8 "digitos" eran un grupo entero perdido). Se unen si estan en
+# la misma linea, a <= GAP_GRUPO_OCR pt, y la segunda es uno o mas grupos de 3 digitos (sin grupo inicial corto).
+GAP_GRUPO_OCR = 6.0
+RE_CABEZA = re.compile(r"^\(?[-−–—]?\d{1,3}(?:\.\d{3})*\.?$")
+RE_COLA = re.compile(r"^\.?\d{3}(?:\.\d{3})*\)?$")
+
+
+def _unir_grupos_ocr(palabras):
+    orden = sorted(range(len(palabras)), key=lambda i: (round(palabras[i][3] / 3), palabras[i][1]))
+    out, previo = [], None
+    for i in orden:
+        w = palabras[i]
+        if (previo is not None and abs(w[3] - previo[3]) <= 3 and -1.5 < w[1] - previo[2] <= GAP_GRUPO_OCR
+                and RE_CABEZA.match(previo[0]) and RE_COLA.match(w[0]) and not previo[0].endswith(")")):
+            previo[0] = previo[0].rstrip(".") + "." + w[0].lstrip(".")
+            previo[2], previo[4] = w[2], max(previo[4], w[4])
+            if len(previo) > 5 and len(w) > 5:
+                previo[5] = min(previo[5], w[5])
+            continue
+        previo = list(w)
+        out.append(previo)
+    return out
 
 
 def normalizar_ocr(pagina):
     """OCR: '17,553,514' -> '17.553.514' (separador de miles leido como coma). Solo
-    con grupos de 3 digitos: '1,40' (decimal) no cambia."""
+    con grupos de 3 digitos: '1,40' (decimal) no cambia. Antes, el borde de la tabla pegado al
+    monto ('(424.656.326)|', '|(2.535,203)|': diag_plantilla 2026-12-10) se saca si queda un monto."""
     for w in pagina["palabras"]:
+        if RE_BORDE.search(w[0]):
+            t = RE_BORDE.sub("", w[0])
+            if t and re.search(r"\d", t) and (RE_MILES_COMA.match(t) or RE_NUMTOK.match(t)):
+                w[0] = t
         if "," in w[0] and RE_MILES_COMA.match(w[0]):
             w[0] = w[0].replace(",", ".")
+    pagina["palabras"] = _unir_grupos_ocr(pagina["palabras"])
     return pagina
 
 
@@ -210,14 +244,30 @@ def filas_espaciales(pagina):
     # balance de apertura al 01-01-2010). Se reconoce por la fila de anios del encabezado:
     # mismo anio en las dos ultimas franjas y el anterior en la tercera desde la derecha.
     if len(franjas) >= 3:
-        filas_anio = {}
+        # Los anios del encabezado no siempre estan a la misma altura: "Al 1 de enero de 2010" en otra linea
+        # que "Al 31 de diciembre de 2011 | 2010" (diag_plantilla 2026-12-10: 114 vs 118 pt, la regla no se
+        # aplicaba). Se agrupan los anios con hasta GAP_ANIOS pt entre uno y el siguiente.
+        anios = []
         for w in palabras:
             # "2011" suelto o fecha "31/12/2011", "01.01.2010", "31-12-2010"
             m = re.fullmatch(r"(?:\d{1,2}[./-]\d{1,2}[./-])?((?:19|20)\d\d)", w[0])
             if m:
-                filas_anio.setdefault(round(w[3] / 3), []).append((int(m.group(1)), w[2]))
+                anios.append((w[3], int(m.group(1)), w[2]))
+        filas_anio = []
+        for top, a, x1 in sorted(anios):
+            if filas_anio and top - filas_anio[-1][-1][0] <= GAP_ANIOS:
+                filas_anio[-1].append((top, a, x1))
+            else:
+                filas_anio.append([(top, a, x1)])
+        filas_anio = {i: [(a, x1) for _, a, x1 in g] for i, g in enumerate(filas_anio)}
+        # El anio va centrado sobre la columna y el monto alineado a la derecha: con columnas anchas queda a
+        # 24 pt del borde (diag_plantilla 2026-12-11, ESF 2011 en OCR). Tolerancia hasta casi la mitad del paso
+        # entre columnas (sin pasar de TOL_ANIO_MAX), para no tomar el anio de la columna vecina.
+        paso = min(b - a for a, b in zip(franjas[-3:], franjas[-2:]))
+        tol_anio = max(TOL_FRANJA, min(TOL_ANIO_MAX, 0.45 * paso))
         for ws in filas_anio.values():
-            col = [next((a for a, x1 in ws if abs(x1 - fx) <= TOL_FRANJA), None) for fx in franjas[-3:]]
+            col = [min(((abs(x1 - fx), a) for a, x1 in ws if abs(x1 - fx) <= tol_anio), default=(0, None))[1]
+                   for fx in franjas[-3:]]
             if None not in col and col[1] == col[2] and col[0] == col[1] + 1:
                 f_act, f_ant = franjas[-3], franjas[-2]      # la columna de apertura queda fuera
                 break

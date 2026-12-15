@@ -148,8 +148,19 @@ MAX_FILAS_TITULO = 10    # en una pagina agregada, el titulo tiene que estar arr
 RE_TRANSICION = re.compile(r"transicion\w{0,6}niif|segunpcga|efectodelatransicion")
 
 
+# La misma nota titulada "Conciliacion del estado de ... / Principios contables chilenos | Efecto de la
+# transicion | IFRS": con OCR las palabras de las columnas del encabezado quedan en filas distintas
+# ("Efecto de la" / "transicion a") y no calzan con RE_TRANSICION. Se mira el encabezado entero (diag_plantilla
+# 2026-12-10: 2 de 3 paginas del grupo 2011 con la columna 2010 leida como actual eran esta nota).
+RE_CONCILIACION = re.compile(r"conciliacion")
+RE_PCGA_IFRS = re.compile(r"ifrs|niif|pcga|principioscontables|contableschilenos|transicion")
+
+
 def es_transicion(filas):
-    return any(RE_TRANSICION.search(norm(g)) for g, *_ in filas[:MAX_FILAS_TITULO + 5])
+    if any(RE_TRANSICION.search(norm(g)) for g, *_ in filas[:MAX_FILAS_TITULO + 5]):
+        return True
+    cab = norm(" ".join(str(g) for g, *_ in filas[:MAX_FILAS_TITULO + 5]))
+    return bool(RE_CONCILIACION.search(cab) and RE_PCGA_IFRS.search(cab))
 
 
 # Cuadro de vencimientos de la nota de riesgo de liquidez (NIIF 7.39): repite las lineas del pasivo del ESF con

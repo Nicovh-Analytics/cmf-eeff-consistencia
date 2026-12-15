@@ -29,6 +29,10 @@ from comun.lector_espacial import (GAP_FRANJA, RE_FECHA_NUM, RE_NUMTOK, TOL_FRAN
 X_MIN = 0.25          # las franjas se buscan a la derecha del 25% del ancho
 MIN_FRANJA = 3        # una columna real tiene al menos 3 montos en la pagina
 TOL_LINEA = 3.0       # palabras de una misma linea (pt)
+# OCR: los montos de un renglon quedan 3-5 pt arriba o abajo de su glosa (muestra OCR v2.7: 4 "desfase" en ECP
+# de 2012). Con 3 pt se partian en dos lineas y la de montos se pegaba al renglon de arriba (inicio en guiones +
+# montos de los aportes). Los renglones de un ECP estan a 9+ pt.
+TOL_LINEA_OCR = 5.0
 # Continua la fila anterior: minuscula o "(" que no abre una glosa ("(+ o -)", "(-)").
 # "(Disminucion)/Aumento neto ..." empieza fila nueva.
 RE_CONTINUA = re.compile(r"^([a-záéíóúñ]|\((?![A-ZÁÉÍÓÚÑ]))")
@@ -155,8 +159,9 @@ def filas_multicolumna(pagina, cortos=False):
         items.append((w[3], "n", (k, v, irregular)))
 
     lineas = []
+    tol = TOL_LINEA_OCR if pagina.get("origen") == "ocr" else TOL_LINEA
     for y, tipo, x in sorted(items, key=lambda i: i[0]):
-        if not lineas or y - lineas[-1]["y"] > TOL_LINEA:
+        if not lineas or y - lineas[-1]["y"] > tol:
             lineas.append({"y": y, "txt": [], "vals": {}, "irr": set()})
         if tipo == "t":
             lineas[-1]["txt"].append(x)

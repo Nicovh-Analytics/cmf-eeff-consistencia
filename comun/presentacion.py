@@ -38,7 +38,7 @@ HALLAZGOS = {
     "reexpresion": "reexpresion", "posible_fusion": "reexpresion",     # fusion sumada al saldo inicial
     "ajuste_mercado_cmf": "valorizacion", "difiere_envio_diario": "valorizacion",
     "medicion_incoherente": "valorizacion",
-    "documento_borrador": "documento", "pagina_repetida": "documento",
+    "documento_borrador": "documento", "pagina_repetida": "documento", "pdf_sin_estados": "documento",
 }
 
 NOTAS = {"nota_tir_metodo": "circular1990", "desviacion_circular1990": "circular1990",

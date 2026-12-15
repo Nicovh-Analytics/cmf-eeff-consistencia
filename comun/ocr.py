@@ -78,9 +78,10 @@ def conf_numerica(datos):
     return sum(cs) / len(cs) if cs else 0.0
 
 
-def ocr_mejor(doc, pagina, lang="eng"):
+def ocr_mejor(doc, pagina, lang="eng", todas=False):
     """Primera variante; si su confianza numerica es baja, prueba las demas y se queda
-    con la de mayor confianza. Registra variante y confianza en los datos."""
+    con la de mayor confianza. Registra variante y confianza en los datos.
+    todas: prueba las cuatro aunque la primera pase CONF_OK (repaso de paginas con diferencias)."""
     mejor = None
     for k, (dpi, psm) in enumerate(VARIANTES):
         img, ancho = rasterizar(doc, pagina, dpi)
@@ -89,7 +90,7 @@ def ocr_mejor(doc, pagina, lang="eng"):
         datos["variante"] = f"{dpi}dpi-psm{psm}"
         if mejor is None or datos["conf_num"] > mejor["conf_num"]:
             mejor = datos
-        if k == 0 and datos["conf_num"] >= CONF_OK:
+        if k == 0 and datos["conf_num"] >= CONF_OK and not todas:
             break
     return mejor
 
@@ -117,7 +118,7 @@ def ocr_orientada(doc, pagina, lang="eng"):
     return mejor
 
 
-def ocr_pdf(ruta_pdf, paginas, lang="eng", multipasada=False):
+def ocr_pdf(ruta_pdf, paginas, lang="eng", multipasada=False, todas=False):
     """{pagina: datos} para las paginas pedidas."""
     doc = pdfium.PdfDocument(str(ruta_pdf))
     try:
@@ -125,7 +126,7 @@ def ocr_pdf(ruta_pdf, paginas, lang="eng", multipasada=False):
         for p in paginas:
             if 1 <= p <= len(doc):
                 if multipasada:
-                    out[str(p)] = ocr_mejor(doc, p, lang)
+                    out[str(p)] = ocr_mejor(doc, p, lang, todas)
                 else:
                     out[str(p)] = ocr_orientada(doc, p, lang)
         return out
