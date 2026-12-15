@@ -37,7 +37,6 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
-import pandas as pd
 from config import CMF_HOME
 
 # ---------------------------------------------------------------------------
@@ -66,7 +65,7 @@ MAX_FONDOS = None            # None = todos. Pon un numero para probar.
 # verificado que el POST funcione con vig=NV. Antes de activarlo, prueba
 # a mano un fondo no vigente en el navegador y revisa el payload en
 # DevTools igual que hicimos con los vigentes.
-INCLUIR_NO_VIGENTES = False
+INCLUIR_NO_VIGENTES = True
 
 # --- Ritmo ---
 PAUSA_POST = (1.5, 2.5)      # rango aleatorio tras cada consulta (la cara)
@@ -367,6 +366,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-
-m = pd.read_csv(DIR_DATA/"manifiesto.csv", dtype={"rut": str}).drop_duplicates("archivo")
-print(m.groupby(["rut", "anio", "tipo"]).size().unstack(fill_value=0).to_string())

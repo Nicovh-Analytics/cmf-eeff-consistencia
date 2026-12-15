@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from config import CMF_HOME
+from config import CMF_HOME, PROCESOS
 
 n03 = importlib.import_module("extraccion.03n_notas")
 DIR_OCR = CMF_HOME / "texto_notas_ocr"
@@ -93,7 +93,7 @@ def main():
     if not pdfs:
         return 0
     t0, pags, n = time.time(), 0, 0
-    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1), initializer=_init) as ex:
+    with ProcessPoolExecutor(max_workers=PROCESOS, initializer=_init) as ex:
         for f in as_completed([ex.submit(tarea, str(p)) for p in pdfs]):
             nombre, k, s, err = f.result()
             n, pags = n + 1, pags + k

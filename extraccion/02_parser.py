@@ -77,14 +77,22 @@ def leer_xml(ruta: Path):
     Latin-1), declarar UTF-8 y volver a parsear. No se descarta ningun dato:
     si tampoco asi parsea, el error se propaga y queda registrado.
 
+    Tambien (revision 2026-12-08, inventario): 2 XML con bytes antes de la declaracion <?xml (o con la
+    declaracion repetida): "XML or text declaration not at start of entity". Se corta desde la ultima
+    declaracion de los primeros 200 bytes; si hace falta, sigue la reparacion de encoding.
+
     Devuelve (raiz, reparado: str)."""
     crudo = ruta.read_bytes()
+    marcas = []
+    i = crudo[:200].rfind(b"<?xml")
+    if i > 0:
+        crudo, marcas = crudo[i:], ["basura_inicial"]
     try:
-        return ET.fromstring(crudo), ""
+        return ET.fromstring(crudo), "|".join(marcas)
     except (ET.ParseError, LookupError):
         texto = crudo.decode("cp1252", errors="strict")
         arreglado = RE_ENCODING.sub(b'encoding="UTF-8"', texto.encode("utf-8"), count=1)
-        return ET.fromstring(arreglado), "encoding_latin1"
+        return ET.fromstring(arreglado), "|".join(marcas + ["encoding_latin1"])
 
 
 def normalizar_auditor(nombre):

@@ -1,13 +1,14 @@
 """
-05 - Cifras de portada de la v1 (fondos mutuos): universo, cobertura, errores, precision y AGF.
+05 - Cifras de portada (fondos mutuos): universo, cobertura, errores, precision y AGF.
 
 No identifica fondos ni AGF: las AGF se agrupan por su tasa de error contra la tasa global
 (intervalo de Wilson): bajo / indistinguible / alto, y aparte las que tienen pocas celdas evaluables.
 
 Lee:      encabezados.csv, cruce_resumen.csv, pdf_sin_estados.csv (03f), casos_unicos.csv (04c),
-          perfil_estado.csv y perfil_agf.csv (04d); origen.csv (04e); precision.csv si existe (muestras de precision)
-Escribe:  data/procesado/resumen_v1.csv (indicador, valor, detalle) y por_tipo.csv (por tipo de caso: casos,
-          fondo-anio con al menos uno y su % sobre los fondo-anio con XML y PDF)
+          perfil_estado.csv y perfil_agf.csv (04d); origen.csv (04e); precision_v27.csv y precision.csv (v2.6) si existen (muestras de precision)
+Escribe:  data/procesado/resumen_v1.csv (indicador, valor, detalle), por_tipo.csv (por tipo de caso: casos,
+          fondo-anio con al menos uno y su % sobre los fondo-anio con XML y PDF) y por_grupo.csv (lo mismo por
+          grupo de presentacion, comun/presentacion.py)
 """
 import math
 import sys
@@ -17,6 +18,7 @@ import pandas as pd
 
 from config import CMF_HOME
 from comun.partes import es_contenido_nota
+from comun.presentacion import ETIQUETA, ETIQUETA_MECANISMO, grupo, mecanismo_senal
 
 P = CMF_HOME / "procesado"
 MENOR = {"referencia_omitida"}      # presentacion menor: fuera del titular
@@ -35,6 +37,36 @@ def verdad(s):
     return s.astype(str).str.strip().str.lower().isin(["true", "si", "1", "1.0"])
 
 
+def cuadre_por_documento(err, con_pdf, out):
+    """Fondo-anio cuyo PDF / XML no cuadra por dentro (03b, 03c, 03d, 07 C), solo con errores de la parte 1.
+    La senal dice el documento (PDF, XML; PDF+XML = el error viene del origen y esta en los dos). Denominador
+    del PDF: fondo-anio con algun subtotal ubicado por el 03b (si no se leyo, no se pudo evaluar); del XML:
+    fondo-anio con XML y PDF (el 07 evalua todo XML). Escribe cuadre_por_documento.csv (sin RUT: por anio)."""
+    sen = pd.read_csv(P / "casos_unicos_senales.csv", dtype={"rut": str}, low_memory=False)
+    sen = sen[sen["caso_id"].isin(err["caso_id"]) & (sen["clase"] == "error")]
+    sen = sen[mecanismo_senal(sen) == "interno"]
+    doc = sen["documento"].astype(str)
+    fa = lambda m: set(zip(sen.loc[m, "rut"], sen.loc[m, "anio_doc"].astype(int)))
+    mal = {"PDF": fa(doc.str.contains("PDF")), "XML": fa(doc.str.contains("XML"))}
+    ambos = fa(doc == "PDF+XML")
+    est = pd.read_csv(P / "estructura_efe.csv", dtype={"rut": str}, usecols=["rut", "anio", "ubicado"])
+    ev_pdf = set(zip(est.loc[verdad(est["ubicado"]), "rut"], est.loc[verdad(est["ubicado"]), "anio"].astype(int)))
+    base = set(zip(con_pdf["rut"], con_pdf["anio"].astype(int)))
+    ev = {"PDF": ev_pdf & base, "XML": base}
+    filas = []
+    for d in ("PDF", "XML"):
+        m = mal[d] & ev[d]
+        out(f"{d} que no cuadra por dentro (parte 1)", len(m),
+            f"{len(m) / max(len(ev[d]), 1):.1%} de {len(ev[d])} fondo-anio evaluados"
+            + (f"; en el PDF y el XML a la vez (error de origen) {len(ambos & base)}" if d == "XML" else ""))
+        for a in sorted({a for _, a in ev[d]}):
+            n_ev = sum(1 for _, x in ev[d] if x == a)
+            n_m = sum(1 for _, x in m if x == a)
+            filas.append(dict(documento=d, anio=a, evaluados=n_ev, no_cuadra=n_m,
+                              pct=round(n_m / n_ev * 100, 2) if n_ev else float("nan")))
+    pd.DataFrame(filas).to_csv(P / "cuadre_por_documento.csv", index=False, encoding="utf-8-sig")
+
+
 def main():
     filas = []
     out = lambda ind, val, det="": filas.append(dict(indicador=ind, valor=val, detalle=det))
@@ -50,7 +82,13 @@ def main():
     out("fondo-anio con XML y PDF", len(con_pdf), f"{len(con_pdf) / len(fa):.1%} del universo")
     sp = P / "pdf_sin_estados.csv"
     if sp.exists():
-        out("PDF sin estados legibles", len(pd.read_csv(sp)), "0 paginas, solo opinion del auditor o escaneado sin OCR")
+        se = pd.read_csv(sp)
+        sin_pdf = int((pd.to_numeric(se["pdf_paginas"], errors="coerce").fillna(0) < 1).sum())
+        cu_t = pd.read_csv(P / "casos_unicos.csv", usecols=["tipo"])["tipo"].astype(str)
+        sin_est = int((cu_t == "pdf_sin_estados").sum())
+        out("PDF sin estados ubicados", len(se),
+            f"{sin_est} el PDF publicado no trae los estados (solo notas o 1-2 paginas; hallazgo); {sin_pdf} sin PDF "
+            f"(no disponible o no abre); {len(se) - sin_est - sin_pdf} con los estados presentes que el lector no lee")
 
     # cobertura (escalera del 04d)
     pe = pd.read_csv(P / "perfil_estado.csv", dtype={"rut": str})
@@ -167,14 +205,35 @@ def main():
                 f"NIC 1.113: la cuenta cita su nota otro anio y este no (el XML tampoco), con la nota en el PDF; "
                 f"{me_n[['rut', 'anio_doc']].drop_duplicates().shape[0]} fondo-anio; fuera del 'con error o hallazgo'")
     clase_de = lambda d, e, men: np.where(d.index.isin(e.index), "error", np.where(men, "menor", "hallazgo"))
-    pt = (pd.concat([cu.assign(parte=1, clase=clase_de(cu, err, menor)),
-                     cn.assign(parte=2, clase=clase_de(cn, err_n, menor_n))])
-            .assign(fa=lambda d: d["rut"] + "_" + d["anio_doc"].astype(str))
-            .groupby(["parte", "clase", "tipo"]).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique"))
-            .reset_index().sort_values(["parte", "clase", "casos"], ascending=[True, True, False]))
-    pt["pct_fondo_anio"] = (pt["fondo_anio"] / len(con_pdf) * 100).round(2)
-    pt["casos_por_fondo_anio"] = (pt["casos"] / pt["fondo_anio"]).round(2)
+    todos = (pd.concat([cu.assign(parte=1, clase=clase_de(cu, err, menor)),
+                        cn.assign(parte=2, clase=clase_de(cn, err_n, menor_n))])
+               .assign(fa=lambda d: d["rut"] + "_" + d["anio_doc"].astype(str)))
+    todos["grupo"] = grupo(todos, todos["parte"])
+
+    def por(claves, orden):
+        t = (todos.groupby(claves).agg(casos=("fa", "size"), fondo_anio=("fa", "nunique")).reset_index()
+             .sort_values(orden, ascending=[True, True, False]))
+        t["pct_fondo_anio"] = (t["fondo_anio"] / len(con_pdf) * 100).round(2)
+        t["casos_por_fondo_anio"] = (t["casos"] / t["fondo_anio"]).round(2)
+        return t
+    pt = por(["parte", "clase", "grupo", "tipo"], ["parte", "clase", "casos"])
     pt.to_csv(P / "por_tipo.csv", index=False, encoding="utf-8-sig")
+    pg = por(["parte", "clase", "grupo"], ["parte", "clase", "casos"])
+    pg.insert(3, "etiqueta", pg["grupo"].map(ETIQUETA).fillna(pg["grupo"]))
+    pg.to_csv(P / "por_grupo.csv", index=False, encoding="utf-8-sig")
+    sg = todos[todos["grupo"] == "sin_grupo"]
+    if len(sg):
+        out("tipos sin grupo de presentacion", len(sg), " | ".join(sg["tipo"].astype(str).unique()))
+    if "mecanismo" in todos:
+        p1 = todos[(todos["parte"] == 1) & todos["clase"].isin(["error", "hallazgo"])]
+        pm = por(["parte", "clase", "mecanismo"], ["parte", "clase", "casos"])
+        pm.insert(3, "etiqueta", pm["mecanismo"].map(ETIQUETA_MECANISMO).fillna(pm["mecanismo"]))
+        pm.to_csv(P / "por_mecanismo.csv", index=False, encoding="utf-8-sig")
+        e1 = p1[p1["clase"] == "error"]
+        out("parte 1, errores por mecanismo", len(e1),
+            " | ".join(f"{ETIQUETA_MECANISMO.get(m, m)} {n}" for m, n in e1["mecanismo"].value_counts().items())
+            + f"; con algun descuadre interno {int(verdad(e1['cuadre_interno']).sum())}")
+        cuadre_por_documento(e1, con_pdf, out)
     # hallazgo del modelo CMF: una glosa oficial que dice cobro y pago a la vez, y cuantos la copian
     fm = P / "formato_modelo.csv"
     if fm.exists():
@@ -187,10 +246,18 @@ def main():
             f"misma cifra en t y t+1: {int(verdad(err['repite_t1'].fillna(False)).sum())}")
 
     # precision (de las muestras revisadas a mano; el detalle de los veredictos es privado)
+    # v2.7 (2026-12): muestra nueva de 60 errores de la parte 1 estratificada por mecanismo, y muestra de lo que el
+    # pipeline deja como lectura en paginas OCR (verificacion/precision_v27.py)
+    p7 = P / "precision_v27.csv"
+    if p7.exists():
+        for r in pd.read_csv(p7).itertuples():
+            pob = f"; {int(r.poblacion)} errores en el estrato" if pd.notna(r.poblacion) else ""
+            out(f"precision v2.7 {r.medida}" + ("" if r.estrato == "total" else f" {r.estrato}"), r.precision,
+                f"IC 95% {r.ic95}; {int(r.aciertos)} de {int(r.revisados)}{pob}")
     pr = P / "precision.csv"
     if pr.exists():
         for r in pd.read_csv(pr).itertuples():
-            out(f"precision {r.tipo}", r.precision, f"IC 95% {r.ic95}; {r.revisados} revisados")
+            out(f"precision v2.6 {r.tipo}", r.precision, f"IC 95% {r.ic95}; {r.revisados} revisados")
     else:
         out("precision", "-", "sin precision.csv (verificacion/precision_combinada.py)")
     # la muestra de precision es anterior al 03j: los errores que solo ve el 03j (cuenta cruzada en el XML)
@@ -205,12 +272,12 @@ def main():
     pa = pd.read_csv(P / "perfil_agf.csv", dtype={"rut_agf": str})
     k_tot, n_tot = pa["con_error"].sum(), pa["evaluables"].sum()
     g = k_tot / n_tot
-    def grupo(k, n):
+    def grupo_agf(k, n):
         if n < MIN_EVALUABLES_AGF:
             return "pocas celdas"
         lo, hi = wilson(k, n)
         return "bajo" if hi < g else "alto" if lo > g else "indistinguible"
-    pa["grupo"] = [grupo(k, n) for k, n in zip(pa["con_error"], pa["evaluables"])]
+    pa["grupo"] = [grupo_agf(k, n) for k, n in zip(pa["con_error"], pa["evaluables"])]
     out("tasa global de celdas con error", f"{g:.2%}", f"{int(k_tot)} de {int(n_tot)} celdas evaluables")
     for gr, h in pa.groupby("grupo"):
         tasas = h["con_error"] / h["evaluables"].where(h["evaluables"] > 0)

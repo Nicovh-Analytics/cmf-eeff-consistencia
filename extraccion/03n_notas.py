@@ -36,7 +36,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from config import CMF_HOME
+from config import CMF_HOME, PROCESOS
 
 P = CMF_HOME / "procesado"
 DIR_ARCHIVOS = CMF_HOME / "archivos"
@@ -302,7 +302,7 @@ def main():
     print(f"PDF: {sum(p is not None for p in pdfs.values())}; por extraer: {len(falta)}")
     if falta:
         n_ok = 0
-        with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as ex:
+        with ProcessPoolExecutor(max_workers=PROCESOS) as ex:
             for i, f in enumerate(as_completed([ex.submit(extraer, p) for p in falta]), 1):
                 n_ok += f.result() == "ok"
                 if i % 200 == 0 or i == len(falta):

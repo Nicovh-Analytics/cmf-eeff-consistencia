@@ -1,6 +1,17 @@
 # Cambios por versión
 
-Historial de las versiones del proyecto para fondos mutuos. Las cifras vigentes están en el [README](../README.md#en-cifras-v26-fondos-mutuos); las de cada versión, en su tag (`v1-fm` a `v2.5-fm`).
+Historial de las versiones del proyecto para fondos mutuos. Las cifras vigentes están en el [README](../README.md#en-cifras-v27-fondos-mutuos); las de cada versión, en su tag (`v1-fm` a `v2.6-fm`).
+
+## Qué cambió en v2.7: el universo completo y la lectura diagnosticada
+
+- **Los fondos que ya no existen.** El listado de la CMF tiene 1.555 fondos mutuos: 447 vigentes y 1.108 que se liquidaron o fusionaron. Las versiones anteriores solo bajaban los vigentes (4.512 fondo-año); con los demás, el universo pasa a 1.085 fondos con estados publicados y 7.430 fondo-año. Corrige el sesgo de supervivencia: los fondos que desaparecen se llevan sus estados del listado de vigentes. Diez PDF de 2021 no se podían bajar ("acción no permitida"); ocho se obtuvieron del sitio de su administradora.
+- **Inventario antes de muestrear.** Cada fondo-año recibe un motivo: legible (texto, escaneado o mixto) o no legible y por qué. Las tasas de errores y hallazgos se calculan sobre los legibles (7.418) y se separan por lectura, año y vigencia.
+- **Escaneados rescatados.** PDF con las notas en texto y los estados escaneados, escaneados donde el texto del OCR apuntaba a notas y un fondo de once días con montos de dos dígitos quedaban sin estados; se leen con OCR de las primeras páginas.
+- **PDF publicado sin estados** (hallazgo nuevo, 8 fondo-año): solo notas, o una o dos páginas.
+- **Diagnóstico de lectura.** Antes de la muestra de escaneados, cada diferencia entre el PDF y el XML se clasificó por su huella. Cinco patrones corregidos (nota de transición a IFRS, encabezado de 2011, borde de tabla y montos partidos en el OCR, montos del ECP fuera de su línea): las cifras escaneadas distintas del XML bajan de 3,2% a 1,4% sin cambiar el número de errores.
+- **Cómo se detectó cada error** (mecanismo): el documento no cuadra por dentro, el PDF y el XML difieren, difieren entre años, otros. Y por documento: el PDF no cuadra por dentro en el 4,2% de los fondo-año, el XML en el 0,7%.
+- **Precisión nueva:** 60 errores revisados a ciegas, estratificados por mecanismo: 88% con el documento identificado (IC 78–94%), 93% diferencias reales (84–97%). Y lo que se escapa en los escaneados: 4 de 30 cifras tratadas como lectura eran error (13%; IC 5–30%).
+- **Resultado:** 1.290 errores en 974 de 7.418 fondo-año legibles (13,1%); con error o hallazgo, 26,3%.
 
 ## Qué cambió en v2.6: notas y dos partes
 

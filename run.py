@@ -29,6 +29,7 @@ ETAPAS = [
 ("03k", "extraccion/03k_tipo_fondo.py",                "tipo de fondo (1-8) desde la Nota 1 del PDF",    True,  []),
 ("03a", "validaciones/fidelidad/03a_coordenadas.py",   "coordenadas del PDF",                            True,  []),
 ("03o", "validaciones/fidelidad/03a_ocr.py",           "OCR de paginas imagen (requiere Tesseract)",     True,  []),
+("03p", "validaciones/fidelidad/03a_ocr.py",           "OCR de los estados de PDF escaneados (rescate)", True,  ["--sin-texto"]),
 ("03b", "validaciones/estructura/03b_estructura.py",   "subtotales del PDF (footing)",                   True,  []),
 ("03c", "validaciones/estructura/03c_identidades.py",  "identidades entre estados del PDF",              True,  []),
 ("03d", "validaciones/estructura/03d_ecp.py",          "ECP leido desde el PDF (series y total)",        True,  []),
@@ -49,7 +50,8 @@ ETAPAS = [
 ("04d", "consolidacion/04d_perfil_estado.py",          "escalera de verificacion por estado y AGF",      True,  []),
 ("04e", "consolidacion/04e_origen.py",                 "error de origen y su cadena de efectos",         True,  []),
 ("04f", "consolidacion/04f_impacto.py",                "impacto: dif / activo neto y umbral del tipo",   True,  []),
-("05",  "consolidacion/05_resumen.py",                 "cifras de portada v1",                           True,  []),
+("05",  "consolidacion/05_resumen.py",                 "cifras de portada",                              True,  []),
+("05i", "herramientas/inventario.py",                   "universo: legibles, no legibles y tasas sobre lo legible", True, []),
 ("06",  "consolidacion/06_ficha.py",                   "fichas de verificacion (requiere muestra)",      False, ["--muestra"]),
 ]
 IDS = [e[0] for e in ETAPAS]

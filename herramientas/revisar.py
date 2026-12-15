@@ -21,6 +21,10 @@ y en la de cada nota que trae la cifra; teclas x=XML, e=PDF, r=reclasificacion, 
 a la columna comentario. a / f abren el PDF del anio anterior / siguiente (el vecino de la columna anterior
 es t-1; el de la actual, t+1).
 
+Planilla de casos del 04c (columna estado_raiz): abre el PDF en la pagina y, si el caso compara documentos,
+el XML; muestra si las sumas del estado cuadran en el PDF y en el XML, y la cuenta del caso en ambos (si el monto
+esta en otra linea, en cual). --ciego oculta el tipo y la clase que asigno el pipeline.
+
 Planilla de lectura (muestra_lectura.py: columnas etapa y causa): muestra PDF y XML termino a termino y
 el detalle, y la tecla escribe la CAUSA (g d c n a r o) en vez del veredicto.
 """
@@ -134,7 +138,7 @@ def main():
     modo_comp = "pagina_t1" in df.columns       # 03e / 04b: PDF y XML de t y del comparativo de t+1
     # cambios del 04c (verificacion/cambios_04c.py): el caso y sus senales (casos_unicos_senales.csv)
     modo_04c = "estado_raiz" in df.columns and not modo_lect
-    sen_04c = {}
+    sen_04c, otros_fa = {}, {}
     if modo_04c:
         u = pd.read_csv(CMF_HOME / "procesado" / "casos_unicos.csv", dtype={"rut": str})
         sn = CMF_HOME / "procesado" / "casos_unicos_senales.csv"
@@ -142,7 +146,52 @@ def main():
         for r_ in u.itertuples():
             k_ = (r_.rut, int(r_.anio_doc), str(r_.columna), str(r_.estado_raiz), str(r_.linea_raiz), str(r_.tipo))
             sen_04c.setdefault(k_, []).append(r_.caso_id)
+            # otros casos del mismo fondo-anio (errores y hallazgos de la parte 1; sin notas)
+            if not str(r_.tipo).startswith(("referencia_", "nota_", "desviacion_")):
+                otros_fa.setdefault((r_.rut, int(r_.anio_doc)), []).append(r_)
     subtotales, xml = {}, {}
+    # 04c (revision 2026-12-09): panel de cuadre del estado (PDF y XML) y monto de la linea en ambos documentos
+    cuadre_pdf, ident_03c, renglones, ecp_chk, ecp_cel, xml_ser = {}, {}, {}, {}, {}, {}
+    if modo_04c:
+        ruts = set(df["rut"])
+        e_ = pd.read_csv(CMF_HOME / "procesado" / "estructura_efe.csv", dtype={"rut": str},
+                         usecols=["rut", "anio", "subtotal", "columna", "ubicado", "subtotal_pdf", "suma_lineas_pdf"])
+        for q in e_[e_["rut"].isin(ruts) & e_["ubicado"].astype(str).isin(["True", "true", "1"])].itertuples():
+            cuadre_pdf.setdefault((q.rut, int(q.anio), q.columna), []).append((q.subtotal, q.subtotal_pdf, q.suma_lineas_pdf))
+        i_ = CMF_HOME / "procesado" / "identidades.csv"
+        if i_.exists():
+            # usecols como lista (con una funcion y low_memory, pandas falla al unir trozos de tipos mixtos)
+            cols_i = [c for c in pd.read_csv(i_, nrows=0).columns
+                      if c in {"rut", "anio", "identidad", "columna", "cuadra_pdf", "cuadra_xml", "dif_pdf", "dif_xml"}]
+            i_ = pd.read_csv(i_, dtype={"rut": str}, usecols=cols_i, low_memory=False)
+            for q in i_[i_["rut"].isin(ruts)].itertuples():
+                ident_03c.setdefault((q.rut, int(q.anio), q.columna), []).append(
+                    (q.identidad, getattr(q, "dif_pdf", None), getattr(q, "dif_xml", None)))
+        # ECP: chequeos del 03d (PDF, con sus terminos) y celdas por serie; XML por serie
+        ecp_chk, ecp_cel, xml_ser = {}, {}, {}
+        c_ = CMF_HOME / "procesado" / "ecp_chequeos.csv"
+        if c_.exists():
+            c_ = pd.read_csv(c_, dtype={"rut": str}, low_memory=False,
+                             usecols=["rut", "anio", "columna", "pagina", "chequeo", "col", "pdf", "xml", "dif", "cuadra"])
+            for q in c_[c_["rut"].isin(ruts)].itertuples():
+                ecp_chk.setdefault((q.rut, int(q.anio), q.columna), []).append(q)
+        c_ = CMF_HOME / "procesado" / "ecp_celdas.csv"
+        if c_.exists():
+            for ch in pd.read_csv(c_, dtype={"rut": str}, usecols=["rut", "anio", "columna", "k", "serie", "codigo", "valor"],
+                                  chunksize=500_000, low_memory=False):
+                for q in ch[ch["rut"].isin(ruts)].itertuples():
+                    ecp_cel.setdefault((q.rut, int(q.anio), q.columna, str(q.codigo)), []).append((q.serie, q.valor))
+        cs_ = pd.read_csv(CMF_HOME / "procesado" / "cuentas.csv", dtype={"rut": str, "serie": str},
+                          usecols=["rut", "anio", "contexto", "codigo", "serie", "valor"])
+        cs_ = cs_[cs_["serie"].notna() & cs_["rut"].isin(ruts) & cs_["codigo"].str.endswith("PorSerie")]
+        for q in cs_.itertuples():
+            xml_ser[(q.rut, int(q.anio), q.contexto, q.codigo, q.serie)] = q.valor
+        r_ = CMF_HOME / "procesado" / "renglones_pdf.csv"
+        if r_.exists():
+            for ch in pd.read_csv(r_, dtype={"rut": str}, usecols=["rut", "anio", "estado", "glosa", "actual", "anterior",
+                                                                    "codigo"], chunksize=500_000, low_memory=False):
+                for q in ch[ch["rut"].isin(ruts)].itertuples():
+                    renglones.setdefault((q.rut, int(q.anio), q.estado), []).append((q.glosa, q.codigo, q.actual, q.anterior))
     # 03d: cifras por serie del XML, para los casos de serie (el 03d no empareja nombres de series)
     ECP = {"inicio": "ActivoNetoAtribuibleALosParticipesAl01DeEnero", "aportes": "AportesDeCuotas",
            "rescates": "RescateDeCuotas", "neto": "AumentoNetoOriginadoPorTransaccionesDeCuotas",
@@ -204,6 +253,87 @@ def main():
             marca = "  <- distinto" if k in distintos else ""
             print(f"     {k:<22} {monto(tp[k]):>16} {monto(tx.get(k)):>16}{marca}")
 
+    def cuadre_estado(rut, anio, estado, columna, serie=None, pdf_serie=None):
+        """Cada suma del estado con su total y su suma, en PDF y en XML (para validar a la vista aunque cuadre).
+        PDF: subtotales del 03b, identidades del 03c (su diferencia) y chequeos del ECP del 03d (sus terminos).
+        XML: las reglas de suma y cruce del catalogo que tocan el estado (las mismas del 07); en el ECP, tambien
+        las de la serie del caso."""
+        import catalogo
+        ctx = "PeriodoActual" if columna == "actual" else "PeriodoAnterior"
+        ok = lambda d: "ok" if pd.notna(d) and abs(d) <= 1 else ("-" if pd.isna(d) else f"NO (dif {monto(d)})")  # noqa: E731
+        print(f"  cuadre {estado} ({columna}):{'':<24}{'total':>16}{'suma':>16}")
+        for sub, imp, suma in cuadre_pdf.get((rut, anio, columna), []):
+            try:
+                est_sub = catalogo.subtotal_03b(sub)["estado"]
+            except IndexError:                       # aumento_neto, evolucion_efectivo: sin regla con clave_03b
+                est_sub = "EFE"
+            if est_sub == estado:
+                d = suma - imp if pd.notna(imp) and pd.notna(suma) else None
+                print(f"    PDF {sub[:30]:<30}{monto(imp):>16}{monto(suma):>16}  {ok(d)}")
+        for ide, dp, dx in ident_03c.get((rut, anio, columna), []):
+            if estado[:3] in ("ESF", "ERI", "EFE"):
+                print(f"    PDF identidad {ide[:20]:<20}{'':>32}  {ok(dp)}  | XML {ok(dx)}")
+        if estado == "ECP":
+            for q in ecp_chk.get((rut, anio, columna), []):
+                if q.chequeo == "suma_series":           # suma de las series = total, por fila: solo las que no cuadran
+                    if pd.notna(q.dif) and abs(q.dif) <= 1:
+                        continue
+                elif q.col != "total" and not (pdf_serie and q.col == pdf_serie):
+                    continue
+                terms = " ".join(f"{k}={monto(float(v)) if v not in ('None', 'nan', '') else '-'}"
+                                 for k, v in (x.split("=", 1) for x in str(q.pdf).split(" | ") if "=" in x))
+                print(f"    PDF ECP {q.chequeo}/{q.col}: {terms}  {ok(q.dif)}")
+        rg = catalogo.reglas()
+        rg = rg[rg["tipo"].isin(["suma", "cruce"]) & (rg["activa"] == "si")]
+
+        def val(term, por_serie=None):
+            for alt in term.split("|"):
+                cod = alt.split(":", 1)[1]
+                v = (xml_ser.get((rut, anio, ctx, cod + "PorSerie", por_serie)) if por_serie
+                     else xml.get((rut, anio, ctx, cod)))
+                if v is not None:
+                    return v
+            return None
+        for f_ in rg.itertuples():
+            ests = {x.split(":", 1)[0] for x in [f_.total] + [x for _, x in catalogo.terminos(f_.partes)]}
+            if estado not in ests:
+                continue
+            for por_serie in ([None] + ([serie] if serie and ests == {"ECP"} else [])):
+                tot = val(f_.total, por_serie)
+                partes = [(s, val(x, por_serie)) for s, x in catalogo.terminos(f_.partes)]
+                if tot is None or all(v is None for _, v in partes):
+                    continue
+                suma = sum(s * (v or 0) for s, v in partes)
+                nom = f_.nombre[:30] if not por_serie else f"{f_.nombre[:22]} [{por_serie[:6]}]"
+                print(f"    XML {nom:<30}{monto(tot):>16}{monto(suma):>16}  {ok(suma - tot)}")
+
+    def monto_linea(rut, anio, estado, codigo, columna):
+        """La cuenta del caso en PDF y XML lado a lado; si no coinciden, donde esta cada monto en el otro documento."""
+        if not re.fullmatch(r"[A-Z][A-Za-z]+", str(codigo)):
+            return                                   # lineas del ECP o identidades: no son una cuenta
+        ctx = "PeriodoActual" if columna == "actual" else "PeriodoAnterior"
+        idx = 2 if columna == "actual" else 3
+        rs = renglones.get((rut, anio, estado), [])
+        vx = xml.get((rut, anio, ctx, codigo))
+        pdf_l = [q for q in rs if q[1] == codigo]
+        vp = pdf_l[0][idx] if pdf_l else None
+        glosa = pdf_l[0][0] if pdf_l else "(sin renglon con ese codigo)"
+        print(f"  linea {codigo[:50]}:")
+        print(f"    PDF {monto(vp):>16}  '{str(glosa)[:60]}'")
+        print(f"    XML {monto(vx):>16}")
+        def igual(a_, b_):
+            return pd.notna(a_) and pd.notna(b_) and abs(abs(a_) - abs(b_)) <= 1
+        if igual(vp, vx) or (pd.isna(vp) and pd.isna(vx)):
+            return
+        if pd.notna(vx) and vx:                      # el monto del XML, en que renglon del PDF esta
+            for g_, c_, a_, b_ in rs:
+                if igual((a_, b_)[idx - 2], vx) and c_ != codigo:
+                    print(f"      el {monto(vx)} del XML esta en el PDF en '{str(g_)[:50]}' ({c_})")
+        if pd.notna(vp) and vp:                      # el monto del PDF, en que cuenta del XML esta
+            for (r0, a0, c0, cod), v in xml.items():
+                if (r0, a0, c0) == (rut, anio, ctx) and cod != codigo and igual(v, vp):
+                    print(f"      el {monto(vp)} del PDF esta en el XML como {cod[:55]}")
+
     def mostrar_xml(rut, anio, subtotal, columna):
         cfg = subtotales.get(subtotal)
         if not cfg:
@@ -225,6 +355,7 @@ def main():
         return CMF_HOME / "archivos" / rut / str(anio) / nombre if nombre else None
 
     todos = "--todos" in sys.argv
+    ciego = "--ciego" in sys.argv          # 04c: sin el tipo ni la clase del pipeline (revision sin sesgo)
     casos = list(df.index) if todos else list(df.index[df[COL].str.strip() == ""])
     print(f"{len(casos)} casos {'(todos)' if todos else 'pendientes'} de {len(df)}.\n  Teclas: "
           + ", ".join(f"{k}={v}" for k, v in TECLAS.items())
@@ -238,6 +369,9 @@ def main():
         i = casos[pos]
         r = df.loc[i]
         anio = int(r["anio"])
+        if modo_04c and pd.isna(r.get("pagina")) and ecp_chk.get((r["rut"], anio, str(r["columna"]))):
+            r = r.copy()                             # casos del ECP sin pagina: la del bloque del 03d
+            r["pagina"] = ecp_chk[(r["rut"], anio, str(r["columna"]))][0].pagina
         if modo_nota:
             print(f"\n[{pos + 1}/{len(casos)}] {r['rut']} {anio}  {r['estado']} ({r['columna']})  [{r['grupo']}]"
                   f"  pag. estado {r.get('pagina_estado', '?')}")
@@ -266,9 +400,45 @@ def main():
                 if col != "total" or chequeo == "suma_series":
                     mostrar_series(r)
         elif modo_04c:
-            print(f"\n[{pos + 1}/{len(casos)}] {r['rut']} {anio}  {r['estrato']} {r['tipo']} "
+            tipo_ = "" if ciego else f" {r['tipo']}"
+            print(f"\n[{pos + 1}/{len(casos)}] {r['rut']} {anio}  {r['estrato']}{tipo_} "
                   f"{r['estado_raiz']}/{r['linea_raiz']} ({r['columna']})  pag. {r.get('pagina', '?')}")
-            print(f"  dif {monto(r.get('dif'))} | fuentes {r.get('fuentes', '')} | hoy: {r.get('ahora', '') or '-'}")
+            print(f"  dif {monto(r.get('dif'))}" + ("" if ciego else f" | {r.get('ahora', '') or '-'}"))
+            est_ = str(r["estado_raiz"])
+            if est_ in ("ESF", "ERI", "EFE", "ECP"):
+                serie_, col_pdf = None, None
+                lr_ = str(r["linea_raiz"])
+                lin_ = str(r.get("lineas", ""))
+                m_k = re.search(r"serie_\d+", lr_ + "," + lin_)
+                m_n = re.search(r"PorSerie/([^,]+)", lr_ + "," + lin_)
+                if est_ == "ECP" and m_k and "PorSerie/" not in lr_:  # p. ej. transacciones/serie_5
+                    col_pdf, serie_ = m_k.group(0), (m_n.group(1) if m_n else None)
+                    print(f"  serie del PDF {col_pdf}" + (f" = {serie_} en el XML" if serie_ else ""))
+                if est_ == "ECP" and "PorSerie/" in lr_:            # p. ej. AportesDeCuotasPorSerie/CLASICA
+                    cod_, serie_ = lr_.split("/", 1)
+                    ctx_ = "PeriodoActual" if str(r["columna"]) == "actual" else "PeriodoAnterior"
+                    vx_ = xml_ser.get((r["rut"], anio, ctx_, cod_, serie_))
+                    cand = ecp_cel.get((r["rut"], anio, str(r["columna"]), cod_), [])
+                    m_ = re.search(r"pdf~(-?[\d.]+)", " ".join(str(x) for x in sn[sn["caso_id"].isin(
+                        sen_04c.get((r["rut"], anio, str(r["columna"]), est_, lr_, str(r["tipo"])), []))]["detalle"])) \
+                        if len(sn) else None
+                    ref = float(m_.group(1)) if m_ else vx_
+                    if cand and ref is not None:                     # la columna del PDF con el monto de la serie
+                        col_pdf = min(cand, key=lambda c: abs((c[1] or 0) - ref))[0]
+                    print(f"  serie {serie_}: XML {monto(vx_)} | PDF {monto(ref) if m_ else '-'} (columna {col_pdf or '?'})")
+                # identidades entre columnas (inicio act = cierre ant): se miran las dos columnas
+                cols_ = ["actual", "anterior"] if "(act)" in lr_ and "(ant)" in lr_ else [str(r["columna"])]
+                for c_ in cols_:
+                    cuadre_estado(r["rut"], anio, est_, c_, serie_, col_pdf)
+            monto_linea(r["rut"], anio, str(r["estado_raiz"]), str(r["linea_raiz"]), str(r["columna"]))
+            otros_ = [o for o in otros_fa.get((r["rut"], anio), [])
+                      if not (str(o.estado_raiz) == str(r["estado_raiz"]) and str(o.linea_raiz) == str(r["linea_raiz"])
+                              and str(o.columna) == str(r["columna"]))]
+            if otros_:
+                print(f"  otros casos del fondo-anio ({len(otros_)}):")
+                for o in sorted(otros_, key=lambda o: -abs(o.dif) if pd.notna(o.dif) else 0)[:8]:
+                    tipo_o = "" if ciego else f"{o.tipo:<20} "
+                    print(f"    {tipo_o}{o.estado_raiz}/{str(o.linea_raiz)[:45]} ({o.columna}) dif {monto(o.dif)}")
             if modo_hall:
                 print(f"  verificar: {r.get('que_verificar', '')}")
                 print("  teclas: h hallazgo correcto | e error del PDF | x error del XML | l lectura nuestra | "
@@ -277,16 +447,15 @@ def main():
             ids = sen_04c.get((r["rut"], anio, str(r["columna"]), str(r["estado_raiz"]), str(r["linea_raiz"]),
                                str(r["tipo"])), [])
             if ids and len(sn):
-                cols_ = [c for c in ("fuente", "estado", "linea", "columna", "anio_doc", "dif", "clase", "detalle")
-                         if c in sn]
-                x_ = sn[sn["caso_id"].isin(ids)][cols_]
+                x_ = sn[sn["caso_id"].isin(ids)]
                 print("  senales del caso:")
-                for linea in x_.to_string(index=False, max_colwidth=70).splitlines():
-                    print("    " + linea)
+                for q in x_.itertuples():
+                    clase_ = "" if ciego else f"[{q.clase}] "
+                    print(f"    {clase_}{q.estado}/{q.linea} ({q.columna}) dif {monto(q.dif)}: {str(q.detalle)[:160]}")
             elif r["estrato"] == "se_va":
                 print("  (ya no esta como error: ver 'hoy'; las senales de la foto no se guardan)")
-            if "04b" in str(r.get("fuentes", "")):
-                print("  04b: compara con el comparativo del anio siguiente (f = PDF t+1, vf = XML t+1)")
+            if "04b" in str(r.get("fuentes", "")) or str(r.get("mecanismo", "")) == "entre_anios":
+                print("  compara con otro anio: f / vf = PDF / XML t+1, a / va = t-1")
         elif modo_03c:
             que = r["identidad"] if "identidad" in r else f"ECP {r['chequeo']} / {r['col']}"
             print(f"\n[{pos + 1}/{len(casos)}] {r['rut']} {anio}  {que} ({r['columna']})"
@@ -332,9 +501,14 @@ def main():
             else:
                 abrir_pdf(pdf, r.get("pagina"))
 
-        # Primero la ficha (06_ficha): PDF y XML lado a lado, sumas y veredicto t+1. Sin ficha, el PDF.
+        # 04c: directo al PDF, y al XML si el caso compara documentos (PDF vs XML, cuenta cruzada, error del XML)
         ficha = DIR_FICHAS / f"{r['rut']}_{anio}.xlsx"
-        if ficha.exists() and not modo_nota:
+        if modo_04c:
+            abrir_pdfs_caso()
+            if (str(r.get("mecanismo", "")) in ("entre_documentos", "testigo_cmf")
+                    or str(r["tipo"]) in ("error_XML", "error_cruce")):
+                abrir_xml(ruta_xml(r["rut"], anio))
+        elif ficha.exists() and not modo_nota:
             print(f"  ficha: {ficha.name}   (p = PDF, v = XML)")
             try:
                 os.startfile(ficha)

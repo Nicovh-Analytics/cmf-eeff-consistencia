@@ -7,3 +7,4 @@ pypdfium2==5.14.0
 pytesseract==0.3.13
 pytest==9.1.1
 pyarrow==26.0.1
+lxml==6.2.1

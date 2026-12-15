@@ -1165,24 +1165,6 @@ Base: el mayor activo neto de las dos columnas del XML del anio (un fondo con un
 
 **Testigos nuevos del 03j.**
 - **Nota de la cuenta (por titulo).** La cifra esta en la nota de la cuenta que rotula el PDF y no en la de la cuenta del XML -> XML; al reves -> PDF. Desde 1.000; no vota si alguna de las dos cuentas no tiene nota, si la cifra esta en las dos, o si la nota trae tambien la otra cifra del intercambio (una nota para las dos cuentas).
-- **Referencia de nota.** La nota que la propia linea del PDF cita en la columna "Nota N°" (leida de las coordenadas del 03a en la pagina del cruce; "6-8" son las notas 6 a 8). Nota de la cuenta del PDF con la cifra -> XML; nota de la otra cuenta -> PDF y referencia incoherente del PDF (la glosa y su nota hablan de cuentas distintas: un fondo, "Otras cuentas por cobrar (11)" con la nota 11 de intermediarios). Contra la nota por titulo: 101 coinciden, 0 se contradicen; agrega 30 votos.
-- **Criterio del fondo.** Fondo tipo 1 (03k): la cartera va a costo amortizado (TIR de compra, Circular 1990). PDF a costo amortizado y XML a valor razonable -> XML.
-- **PDF vecino con la cuenta vacia.** Que el PDF del anio vecino tenga vacia la cuenta a (como el XML de t) dice que el vecino la presenta en otra cuenta, no que el PDF de t la cruzo. Frente a la nota de t, que trae la cifra en a, es una reclasificacion entre anios y el lado es XML. En 113 de 133 de estos votos el vecino trae la cifra en la otra cuenta.
-
-**Revision (43 celdas: reclasificadas, contradictorias, solo nota al azar y las de mayor cifra).** 39 resueltas, 39 errores del XML; 4 sin resolver. Las contradictorias resueltas (6) eran del XML: fallaba el testigo del PDF vecino, el mas debil. Las sin resolver son incoherencias del propio PDF (la glosa del ESF y su nota hablan de cuentas distintas; ESF a costo amortizado y nota a valor razonable). Con la muestra v2, el estrato de errores del XML del 03j queda en 57 de 57 (IC 95% 94-100%).
-
-**Efecto.** Lado XML del 03j: 179 -> 245 celdas; las que dependen solo de la nota, 67 -> 1. Los cruces costo amortizado / valor razonable que se repiten todos los anios en fondos tipo 1 (tres fondos de dos administradoras) dejan de ser presentacion persistente: el XML de la administradora mapea mal la cartera tipo 1. Errores 476 -> 572 (XML 202 -> 298); fondo-anio con error 397 -> 449 (10,0%).
-
-**No resuelve.** 265 fondo-anio sin notas partidas; la referencia se lee en 322 de 831 cuentas cruzadas (el EFE no cita notas); la referencia incoherente del PDF (6 cuentas en 4 fondo-anio) queda como dato, no como hallazgo.
-
-### D-CU25. Notas a los EEFF como testigo de las cuentas cruzadas (2026-11-28)
-
-**Por que.** El 03j decidia de que lado esta una cuenta cruzada con los documentos del anio vecino. Cuando el vecino no ayuda (fondo nuevo, cuenta vacia en el vecino, cruce que se repite igual todos los anios) quedaba sin testigo o como presentacion. Las notas dicen que contiene cada cuenta: son el testigo que faltaba.
-
-**Notas (03n).** Texto de las paginas 26 a 120 de cada PDF (pypdfium2; el 03 ya guarda las 25 primeras) y una fila por nota, partida por su encabezado con numeros que avanzan. Resguardos aprendidos en la corrida: el indice de notas sin puntos ni paginas (notas casi vacias -> se parte despues del indice); "26 NOTA 21 ... (CONTINUACION)" (el 26 es la pagina); listas y oraciones numeradas dentro de una nota ("1. Normas e interpretaciones que han sido emitidas...", que antes partian 382 fondo-anio en notas falsas); titulos entre parentesis "(7) Activos financieros..."; "NOTA 1" con el titulo en la linea siguiente; encabezados de pagina repetidos ("12 FONDO MUTUO X": el mismo texto tras tres o mas numeros distintos; un titulo de nota repetido lleva siempre el mismo numero y se conserva). Resultado: 4.247 de 4.512 fondo-anio partidos (94,1%), mediana 29 notas; sin partir, 202 sin el rotulo "Notas a los estados financieros".
-
-**Testigos nuevos del 03j.**
-- **Nota de la cuenta (por titulo).** La cifra esta en la nota de la cuenta que rotula el PDF y no en la de la cuenta del XML -> XML; al reves -> PDF. Desde 1.000; no vota si alguna de las dos cuentas no tiene nota, si la cifra esta en las dos, o si la nota trae tambien la otra cifra del intercambio (una nota para las dos cuentas).
 - **Referencia de nota.** La nota que la propia linea del PDF cita en la columna "Nota N°" (leida de las coordenadas del 03a en la pagina del cruce; "6-8" son las notas 6 a 8). Nota de la cuenta del PDF con la cifra -> XML; nota de la otra cuenta -> PDF y referencia incoherente del PDF (la glosa y su nota hablan de cuentas distintas: un fondo, "Otras cuentas por cobrar (11)" con la nota 11 de intermediarios). Contra la nota por titulo: 101 coinciden, 0 se contradicen; agrega 26 votos.
 - **Criterio del fondo.** Fondo tipo 1 (03k): la cartera va a costo amortizado (TIR de compra, Circular 1990). PDF a costo amortizado y XML a valor razonable -> XML.
 - **PDF vecino con la cuenta vacia.** Que el PDF del anio vecino tenga vacia la cuenta a (como el XML de t) dice que el vecino la presenta en otra cuenta, no que el PDF de t la cruzo. Frente a la nota de t, que trae la cifra en a, es una reclasificacion entre anios y el lado es XML. En 113 de 133 de estos votos el vecino trae la cifra en la otra cuenta.
@@ -1364,3 +1346,54 @@ Las referencias van a la parte 2 aunque el numero se imprima en la cara del esta
 **Numeros (parte 2).** Errores 36 en 36 fondo-anio (24 de la Circular 1990, 12 de la aritmetica de cuotas). Hallazgos 185 (referencias a la nota equivocada 95, series de cuotas 83, metodo TIR 4, desviacion Circular 1990 3); 218 fondo-anio con error o hallazgo (4,8%), 143 sin caso en la parte 1. Presentacion menor: 454 lineas que omiten su nota.
 
 **Efecto.** El titular deja de mezclar escalas: 14,2% con error y 28,1% con error o hallazgo (antes, todo junto, 14,8% y 31,2%). La parte 2 se publica como adelanto con su propia cobertura y precision.
+
+### D-CU36. Universo completo: fondos que ya no existen (2026-12-08)
+
+**Problema.** La fase 1 bajaba solo los fondos vigentes (4.512 fondo-anio). Un fondo que se liquida o se fusiona sale del listado de vigentes con todos sus estados financieros: el universo tenia sesgo de supervivencia y, en los anios antiguos, era una fraccion del real (D-1, "Limite").
+
+**Decision.** El recolector incluye los no vigentes (`INCLUIR_NO_VIGENTES=True`). El listado de la CMF tiene 1.555 fondos mutuos (447 vigentes, 1.108 no vigentes); 1.085 tienen estados anuales publicados (432 y 653), con 7.430 fondo-anio. La descarga se valido antes con una sonda de 10 fondos no vigentes (3 con enlaces). La descarga reintenta una vez un error de disco y lo registra (`error_disco`) en vez de cortar.
+
+**Efecto.** Diez PDF de 2021 de fondos no vigentes devolvian "accion no permitida": ocho se obtuvieron del sitio de su administradora (registro privado de la fuente alternativa, fuera del repo) y dos no estan en ninguna parte (`pdf_no_disponible_cmf`). El hallazgo H6 (la columna actual del XML nunca falla las identidades del ESF; la comparativa si) se mantiene con los no vigentes.
+
+### D-CU37. Inventario antes de muestrear y tasas sobre lo legible (2026-12-08, 2026-12-15)
+
+**Problema.** Los problemas de lectura aparecian de a uno al revisar casos, y las tasas se calculaban sobre todos los fondo-anio, incluidos los que no se pueden leer.
+
+**Decision.** `herramientas/inventario.py` (etapa 05i) asigna a cada fondo-anio un motivo, el primer filtro que no pasa: sin par PDF-XML (sin XML, XML que no se lee, sin PDF, PDF de error, PDF que no abre), el PDF publicado no trae estados, estados presentes que el lector no arma, o legible (texto, escaneado completo o mixto; evaluable o parcial). Las tasas de errores y hallazgos van sobre los legibles, por lectura, anio y vigencia. Se aplica siempre antes de una muestra.
+
+**Numeros.** 7.418 legibles (99,8%): 6.811 texto, 468 escaneados, 139 mixtos. No legibles: 2 sin PDF, 8 PDF sin estados, 2 lectura nuestra. Reenvios y huecos: 0 (la CMF publica solo el ultimo envio).
+
+### D-CU38. Mecanismo de deteccion y cuadre por documento (2026-12-07)
+
+Cada caso lleva el mecanismo con que se detecto (interno, testigo CMF, entre anios, entre documentos, documento, valorizacion, formato, notas; gana el mas indiscutible, `comun/presentacion.py`). El resumen separa lo que un documento no cuadra por dentro (no depende de cual documento manda) de lo que difiere entre documentos. Denominador del PDF: fondo-anio con algun subtotal ubicado por el 03b. Resultado: el PDF no cuadra por dentro en el 4,2% de los fondo-anio y el XML en el 0,7%.
+
+### D-CU39. Diagnostico de lectura por huella (2026-12-10, 2026-12-11)
+
+**Problema.** La muestra de los escaneados iba a medir cuantas lecturas OCR son error real; revisandola a ciegas, cada patron de lectura se habria descubierto y corregido de a uno.
+
+**Decision.** `herramientas/diag_lectura.py` clasifica cada cifra del PDF distinta de su XML (3.943) por su huella: cero, escala, un digito (con el par esperado -> leido), transposicion, digito de mas o de menos, montos pegados, otra columna, otra linea, otro monto, sin huella. Tres evidencias independientes: la otra version PDF de la cifra (comparativo del anio siguiente), la confianza de Tesseract de la palabra y de la pagina, y la fraccion de la pagina que difiere. Clase: documento (el otro PDF repite la cifra), lectura (huella confirmada o confusion tipica del OCR), revisar (base de la muestra). `diag_plantilla.py` muestra paginas reales de cada grupo; `diag_sin_estados.py`, en que paso se pierde un PDF sin estados.
+
+**Correcciones (todas con test que falla sin ellas).**
+- La nota de conciliacion de la transicion a IFRS (2011) se tomaba como estado: con OCR las palabras del encabezado quedan en filas distintas; se mira el encabezado entero.
+- Encabezado 2011 de tres columnas: los anios a dos alturas (hasta 8 pt) y centrados sobre columnas anchas (hasta 45% del paso entre columnas, tope 35 pt).
+- OCR: el borde de la tabla pegado al monto se saca; un monto partido en dos palabras por un espacio entre grupos de miles se une.
+- ECP escaneado: los montos quedan 3-5 pt fuera de la linea de su glosa; la linea se arma con 5 pt en paginas OCR.
+- `03a_ocr --repasar`: las paginas con diferencias se vuelven a leer con cuatro variantes y se queda la de mayor confianza de Tesseract, nunca la que cuadra.
+
+**Efecto.** Cifras escaneadas distintas del XML: 3,2% -> 1,4%; columna equivocada en OCR 161 -> 5; cifras del ECP escaneado leidas +27%. Errores 1.289 -> 1.290: esos problemas ya quedaban como lectura y no inflaban el conteo. La confusion 8 -> 3 casi no baja con el repaso (Tesseract la comete con confianza alta): se clasifica por el par de digitos. Los dos patrones del ECP de la muestra de precision resultaron aislados (0 y 2 bloques en toda la base).
+
+### D-CU40. Rescate de PDF sin estados y PDF publicado sin estados (2026-12-11, 2026-12-15)
+
+**Problema.** 20 fondo-anio sin ningun estado ubicado (03f). El rescate OCR solo entraba con el PDF sin texto o sin paginas de estados; un PDF con notas en texto y estados escaneados quedaba "ok" con tablas de notas tomadas como estados.
+
+**Decision.** Para los fondo-anio de `pdf_sin_estados.csv`, el 03p pasa OCR por las primeras 15 paginas ademas de las guiadas por el texto del 03n_ocr. El filtro de pagina de estado acepta 8 numeros chicos ademas de 5 montos con miles (un fondo de 11 dias en MUS$). Hallazgo de documento `pdf_sin_estados`: el PDF abre y ni el texto ni el OCR ubican ningun estado; no cuenta si el 03 ubica los estados con >= 50% de los montos del XML o el OCR guardo paginas de estado (eso es lectura).
+
+**Efecto.** 20 -> 12: 2 caches danados al copiar los datos, 6 recuperados por OCR, 2 sin PDF, 2 estados presentes que el lector no arma, y 8 PDF publicados sin estados (4 de 2011 de una misma plantilla con solo las notas; 4 de una o dos paginas).
+
+### D-CU41. Precision v2.7 (2026-12-15)
+
+**Muestra de errores.** 60 errores de la parte 1 al azar, estratificados por mecanismo (interno 16, entre documentos 26, entre anios 10, otros 8), 37 de fondos no vigentes, sin repetir casos de muestras anteriores, revisados a ciegas (`revisar.py --ciego`: la ficha muestra PDF, XML y sus sumas, no el tipo). Confirmado (error con el documento identificado) 53/60, 88% (IC 78-94%); deteccion (la diferencia existe) 56/60, 93% (84-97%); ponderados por el numero de errores de cada estrato dan lo mismo. Atribucion: el tipo apunta al documento del veredicto en 43 de 44. Cuentas cruzadas sin documento que la revision resolvio: 7 de 7 del XML. Falsos positivos: 3 lecturas (2 del ECP, 1 del ERI) y una fusion revelada en la Nota 1.
+
+**Muestra de escaneados.** 30 cifras OCR de la clase revisar del diag_lectura, una por fondo-anio, estratificadas por huella: 4 errores reales (13%; IC 5-30%), 2 de ellos rotulos que el 03d ya cuenta. Las tasas de los escaneados son un piso.
+
+La precision de v2.6 (97,2% sobre 243) mide otra version del motor; queda como referencia en su tag.

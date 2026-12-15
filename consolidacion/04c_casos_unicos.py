@@ -41,6 +41,7 @@ import sys
 import pandas as pd
 
 from config import CMF_HOME, casos_conocidos, fusiones, umbral_materialidad
+from comun.presentacion import mecanismo
 
 P = CMF_HOME / "procesado"
 TOL = 2
@@ -615,6 +616,46 @@ def senales_borrador():
                          "pagina": 1})
 
 
+def _paginas_ocr(rut, anio):
+    """Paginas que el OCR guardo como de estado (titulo + montos) para el fondo-anio."""
+    import gzip
+    import json
+    n = 0
+    for f in (CMF_HOME / "coords_pdf" / str(rut) / str(int(anio))).glob("*.ocr.json.gz"):
+        try:
+            with gzip.open(f, "rt", encoding="utf-8") as h:
+                n += len(json.load(h).get("paginas") or {})
+        except (OSError, ValueError):
+            pass
+    return n
+
+
+def senales_sin_estados():
+    """03f (2026-12-11): el PDF publicado abre pero no trae los estados financieros (ni texto ni OCR ubican
+    ninguno: solo notas, o 1-2 paginas con la opinion del auditor). Hallazgo de documento. Sin PDF, PDF que
+    no abre o con error de lectura no cuentan (eso es del inventario)."""
+    ruta = P / "pdf_sin_estados.csv"
+    if not ruta.exists():
+        return pd.DataFrame(columns=COLS)
+    d = pd.read_csv(ruta, dtype={"rut": str})
+    d = d[pd.to_numeric(d["pdf_paginas"], errors="coerce").fillna(0) >= 1]
+    # Los estados estan pero el lector no los lee (2026-12-15: un ESF de una columna con 3 montos de M$10;
+    # un escaneado de 93 paginas): el 03 los ubica con >= 50% de los montos del XML, o el OCR guardo paginas
+    # con titulo de estado y montos. Eso es lectura (inventario: estados_no_ubicados), no del documento.
+    con_ocr = {k for k in zip(d["rut"], d["anio"]) if _paginas_ocr(*k)}
+    leidos = (pd.to_numeric(d["pct_encontrado"], errors="coerce").fillna(0) >= 50) | pd.Series(
+        [k in con_ocr for k in zip(d["rut"], d["anio"])], index=d.index)
+    if leidos.any():
+        print(f"03f: PDF sin estados ubicados pero con estados presentes (lectura, no hallazgo) {int(leidos.sum())}")
+    d = d[~leidos]
+    print(f"03f: PDF publicado sin estados financieros {len(d)}")
+    return pd.DataFrame({"fuente": "03f", "rut": d["rut"], "anio_doc": d["anio"], "documento": "PDF",
+                         "columna": "actual", "estado": "todos", "linea": "pdf_sin_estados", "nivel": "documento",
+                         "dif": 0.0, "clase": "presentacion", "forma": "pdf_sin_estados/PDF",
+                         "detalle": [f"{int(n)} paginas; ningun estado ubicado (texto ni OCR)" for n in d["pdf_paginas"]],
+                         "pagina": pd.NA})
+
+
 def senales():
     s = []
     # 03b: subtotal que no suma (PDF)
@@ -759,6 +800,7 @@ def senales():
     s.append(senales_omisiones())
     s.append(senales_cuotas())
     s.append(senales_borrador())
+    s.append(senales_sin_estados())
     s.append(senales_04())
     t = pd.concat(s, ignore_index=True)
     t = t.reindex(columns=COLS + ["grupo"])
@@ -837,7 +879,7 @@ def agrupar(t):
     idx = {}
     for r in casos.itertuples():
         if str(r.forma).startswith(("titulo_otro", "glosa_otra", "monto_sin_glosa", "pagina_repetida",
-                                    "inconsistencia")):
+                                    "inconsistencia", "pdf_sin_estados")):
             continue        # dif 0: no es una celda con monto a la que pegar senales
         idx.setdefault((r.rut, r.anio_doc, r.columna), []).append((r.adif, r.caso_id))
     def pegar():
@@ -905,6 +947,7 @@ def tipificar(t):
                     "referencia_nota" if "referencia_nota" in f else
                     "referencia_omitida" if "referencia_omitida" in f else
                     "nota_cuotas_serie" if "nota_cuotas/serie" in f else
+                    "pdf_sin_estados" if "sin_estados" in f else
                     "documento_borrador" if "borrador" in f else
                     "desviacion_circular1990" if "circular1990" in f else
                     "glosa" if "glosa" in f else
@@ -968,6 +1011,7 @@ def agregar_localizacion(c):
 def main():
     t = agrupar(senales())
     c = tipificar(t)
+    c = c.merge(mecanismo(t), on="caso_id", how="left")      # contra que se comparo (comun/presentacion.py)
     enc = pd.read_csv(P / "encabezados.csv", dtype={"rut": str})
     enc = enc[enc["es_ultimo_envio"]][["rut", "anio", "nombre_agf"]].rename(columns={"anio": "anio_doc"})
     c = c.merge(enc, on=["rut", "anio_doc"], how="left")

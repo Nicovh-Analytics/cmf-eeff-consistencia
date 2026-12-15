@@ -2,9 +2,9 @@
 
 ¿El estado financiero auditado que lee el público es un espejo fiel de lo que la administradora reporta al regulador?
 
-Este proyecto descarga los estados financieros anuales de los fondos mutuos chilenos publicados por la CMF (2011–2025) y los audita en forma automática, con los mismos criterios que usaría un auditor: cuadraturas, consistencia entre documentos y continuidad entre períodos.
+Este proyecto descarga los estados financieros anuales de los fondos mutuos chilenos publicados por la CMF (2011–2025), de los fondos vigentes y de los que ya no existen, y los audita en forma automática, con los mismos criterios que usaría un auditor: cuadraturas, consistencia entre documentos y continuidad entre períodos.
 
-> *English summary: an automated audit of ~4,500 annual financial statements of Chilean mutual funds published by the regulator (CMF). It cross-checks the machine-readable XML against the signed PDF, verifies continuity between years, recomputes subtotals of the balance sheet, income statement and cash-flow statement directly from the PDF using word coordinates (OCR for scanned pages), and checks accounting identities across statements. Every flagging rule was validated against the original documents by manual review. Result (v2.6, financial statements): 850 errors in 640 of 4,512 fund-years (128 of them move the fund's net assets, 70 above the fund-type NAV-error threshold), at 97.2% ± 2.3 precision on 243 hand-checked cases; a second, in-progress part checks the notes (cross-references and the content of some notes); v2 also finds accounts swapped in the XML that a figure-by-figure cross-check cannot see, using the notes to the financial statements as a witness, and one contradictory line label in the regulator's own template, copied in 27.6% of the fund-years that print that line. The regulator confirmed it does not check XML against PDF on filing.*
+> *English summary: an automated audit of 7,430 annual financial statements of Chilean mutual funds published by the regulator (CMF), 2011–2025, including the 653 funds that no longer exist. It cross-checks the machine-readable XML against the signed PDF, verifies continuity between years, recomputes subtotals of the balance sheet, income statement and cash-flow statement directly from the PDF using word coordinates (OCR for scanned pages), and checks accounting identities across statements. 7,418 fund-years (99.8%) can be read; of the other 12, 8 published PDFs do not contain the financial statements at all. Result (v2.7, financial statements): 1,290 errors in 974 of the 7,418 readable fund-years (13.1%); 230 of them move the fund's net assets, 130 above the fund-type NAV-error threshold. A blind, stratified review of 60 errors confirmed 88% with the faulty document identified (95% CI 78–94%) and 93% as real discrepancies (84–97%); a second review shows the rates for scanned documents are a floor. One contradictory line label in the regulator's own template is copied in 29.8% of the fund-years that print that line. The regulator confirmed it does not check XML against PDF on filing.*
 
 ---
 
@@ -17,84 +17,109 @@ Cada fondo mutuo entrega a la CMF dos versiones de sus estados financieros:
 
 Nadie verifica de forma sistemática que digan lo mismo. Consultada por este proyecto, la CMF respondió (noviembre de 2026) que no existe un procedimiento de verificación de correspondencia entre las cifras del XML y las del PDF de un mismo envío al recibirlos. Tampoco se verifica que el "año anterior" que muestra cada reporte coincida con lo que se auditó ese año, ni que el PDF sume.
 
-## En cifras (v2.6, fondos mutuos)
+## En cifras (v2.7, fondos mutuos)
 
-El resultado tiene dos partes. La **parte 1, estados financieros**, revisa los estados entre sí, el XML contra el PDF, la cartola diaria de la CMF y la continuidad entre años; es el titular. La **parte 2, notas** (en desarrollo), revisa si los estados citan bien sus notas y si el contenido de algunas notas cuadra; tiene su propia cobertura y precisión y no entra en las cifras de la parte 1.
+Las cifras se presentan como un embudo: primero qué documentos existen, luego cuáles se pueden leer y por qué no los demás, y recién sobre lo legible, cuántos tienen errores y hallazgos. El resultado tiene dos partes. La **parte 1, estados financieros**, revisa los estados entre sí, el XML contra el PDF, la cartola diaria de la CMF y la continuidad entre años; es el titular. La **parte 2, notas** (en desarrollo), revisa si los estados citan bien sus notas y si el contenido de algunas notas cuadra; tiene su propia cobertura y no entra en las cifras de la parte 1.
 
-### Parte 1: estados financieros
-
-| | |
-|---|---|
-| estados financieros anuales revisados | **4.512** fondo-año (432 fondos, 27 administradoras, 2011–2025) |
-| celdas fondo-año × estado evaluables | 98,4% (17 PDF no se pueden verificar: 0 páginas, solo la opinión del auditor o escaneados sin texto) |
-| celdas evaluables sin ningún error | 95,6% |
-| **cobertura** de los peldaños de verificación | **97,8%** de los que aplican a cada celda; 94,9% contando el comparativo y la continuidad del último año, que no tienen año siguiente con que compararse |
-| **errores**, contados una vez aunque los vean varias etapas | **850**: 425 en el PDF (188 de ellos, un monto impreso en la línea de otra cuenta), 299 en el XML (la mayoría, cuentas cruzadas que el cruce de cifras no ve), 103 cuentas cruzadas en uno de los dos documentos sin poder decir cuál, 23 de continuidad |
-| errores de origen (un error arrastrado a otra celda o al año siguiente cuenta una vez) | 684; 162 se propagan a otro estado, al XML o al año siguiente |
-| **errores que mueven el activo neto** (activo neto del ESF, ECP, resultado del ERI) | **128** en 122 fondo-año: **70** superan el umbral de error de valor cuota de su tipo de fondo (0,10% money market, 0,25% deuda, 0,50% el resto), 22 desde 0,01%, 36 menos |
-| errores de clasificación y otras líneas (no mueven el activo neto) | 722: cuenta equivocada, subtotal del EFE, cuenta cruzada. Tamaño sobre el activo neto: 350 desde 0,6%, 28 desde el umbral del tipo, 344 menos |
-| estados financieros distintos del envío diario a la CMF (base del valor cuota) | 16; 15 desde 0,01% del activo neto, 3 sobre el umbral de su tipo |
-| fondo-año con al menos un error | **640 (14,2%)** |
-| **precisión** (243 casos revisados a mano en siete muestras) | **97,2% ± 2,3** (PDF 98%, ubicación del PDF por testigo 95%, XML 96%, cuentas cruzadas del XML 56/56, documento sin determinar 94%, continuidad 100%) |
-| hallazgos que no son error (presentación, reexpresiones, reclasificaciones, desglose distinto, rótulos, ajuste a mercado, conceptos sin cuenta en el XML) | 1.045 en 830 fondo-año (18,4%); con error o hallazgo, 1.266 fondo-año (28,1%) |
-| cartera a costo amortizado con cambios en valor razonable en el ERI | 135 fondo-año con el ajuste a mercado de la Circular 1990 (fondos tipo 1: criterio del regulador, no es error); 14 sin esa explicación (medición incoherente) |
-| estado financiero publicado como borrador | 1 de 4.510: la marca "BORRADOR" dibujada en todas las páginas del PDF oficial |
-| glosa contradictoria del propio modelo CMF ("Otros ingresos de operación pagados") | la copian 1.016 de 3.680 fondo-año que imprimen la cuenta (27,6%), en 11 de 26 administradoras |
-
-### Parte 2: notas (en desarrollo)
+### 1. Universo
 
 | | |
 |---|---|
-| notas separadas por número | 4.415 fondo-año (97,9%); los PDF escaneados, por OCR |
-| líneas del ESF y del ERI que citan su nota | 31.220 (40%); 95 fondo-año remiten a la nota de otra cuenta (13 de 15 confirmadas en la muestra de v2.4) |
-| líneas que dejan de citar su nota (NIC 1.113) | 596 líneas en 454 fondo-año: la cuenta cita su nota otro año y este no, el XML tampoco, y la nota está en el PDF (24 de 26 confirmadas). Presentación menor: no entra en el "con error o hallazgo" |
-| tabla TIR de compra / mercado de la Circular 1990 | 203 tablas en unos 180 fondo-año tipo 1: 24 errores de la nota (16 con una columna de mercado que no corresponde, 6 invertidas entre un año y el siguiente, 2 mal restadas), 3 desviaciones sobre el 0,1% sin ajustar, 4 que suman las brechas en valor absoluto |
-| nota de cuotas en circulación | legible en 2.730 de 4.346 notas: 12 donde valor cuota × cuotas no da el monto impreso (error de la nota, 5 de 6 confirmados), 83 donde una serie de la nota no da el cierre del ECP |
-| información estadística (fila de diciembre) | cuadra con el ESF en 3.846 de 4.334; donde total activo y activo neto se distinguen, la columna "Total de activos" es el total activo en el 96% y el activo neto en el 3,5% |
-| total parte 2 | 36 errores en 36 fondo-año; 185 hallazgos; 218 fondo-año con error o hallazgo (4,8%), 143 de ellos sin caso en la parte 1 |
+| fondos mutuos en el listado de la CMF | 1.555: 447 vigentes y 1.108 que ya no existen |
+| fondos con estados financieros anuales publicados | **1.085** (432 vigentes, 653 no vigentes), de 30 administradoras |
+| estados financieros anuales (fondo-año) | **7.430**, 2011–2025: 4.512 de fondos vigentes y 2.918 de fondos que ya no existen |
+| reenvíos y años sin informar | ninguno observable: la CMF publica solo el último envío, y ningún fondo deja de informar un año para volver después |
 
-La **gravedad** separa primero lo que mueve el activo neto, que es lo que el partícipe lee como el valor de su cuota, de los errores de clasificación, que no lo mueven. Una cartera puesta en la cuenta equivocada siempre supera el 0,6% del activo neto: su tamaño es un dato, no una consecuencia. El impacto mide cada error contra el activo neto del fondo (el mayor de las dos columnas del año) y el umbral de su tipo de fondo, tomado de la Nota 1 de los estados financieros (95% de los fondo-año; el resto usa 0,50%). Los umbrales son los de la industria local para errores de valor cuota, más estrictos que la referencia europea (CSSF 24/856: 0,20 / 0,50 / 1%). Nuestros errores son de lo informado, no del cálculo diario del valor cuota: un error sobre el umbral significa que el estado financiero informa mal una cifra en una magnitud que un auditor consideraría material, no que el valor cuota con que operaron los partícipes estuviera mal.
+Incluir los fondos que ya no existen corrige el sesgo de supervivencia de las versiones anteriores, que solo miraban los vigentes: un fondo que se liquida o se fusiona deja de estar en el listado de vigentes junto con todos sus estados financieros.
 
-Un **error** es una cifra que no cuadra con su propio documento, que difiere entre documentos cuando uno de ellos es demostrablemente el malo, o un monto impreso en la línea de otra cuenta. Por administradora, la tasa de celdas con error (parte 1) es 3,79%: comparando el intervalo de confianza de cada una con esa tasa, 6 están por debajo (0,94–2,53%), 3 por encima (5,14–9,30%), 6 no se distinguen y 12 tienen pocas celdas para decirlo. No se publican resultados por fondo ni por administradora (ver *Uso responsable*). Las cifras salen de `consolidacion/05_resumen.py`; el contraste de los hallazgos con NIC 1, NIC 7 y NIIF 9 está en [`docs/contraste_ifrs.md`](docs/contraste_ifrs.md). Las cifras de cada versión anterior quedan en su tag (`v1-fm` a `v2.5-fm`); qué cambió en cada una, en [`docs/CAMBIOS.md`](docs/CAMBIOS.md).
+### 2. Qué se puede leer
+
+Cada fondo-año recibe un solo motivo, el primer filtro que no pasa (`herramientas/inventario.py`):
+
+| | fondo-año | |
+|---|---|---|
+| **legible** | **7.418 (99,8%)** | 6.811 con texto nativo, 468 escaneados completos (OCR), 139 mixtos (alguna página escaneada) |
+| no legible: no hay un PDF que comparar | 2 | el sitio de la CMF entrega un archivo de error en vez del PDF; tampoco está en el sitio de la administradora |
+| no legible: **el PDF publicado no trae los estados** | **8** | trae solo las notas, o una o dos páginas con la opinión del auditor. Es un hallazgo del documento: el XML existe, pero el PDF que lee el público no tiene los estados |
+| no legible: lectura nuestra | 2 | los estados están, pero el lector no los arma (un balance de una columna con tres montos, un escaneado de 93 páginas) |
+
+Diez PDF de 2021 tampoco se podían bajar desde la CMF ("acción no permitida"); ocho se obtuvieron del sitio de su administradora. Sobre los legibles, el 98,5% de las celdas fondo-año × estado se pueden evaluar, y la cobertura de los peldaños de verificación que aplican a cada celda es **97,8%** (93,4% contando el comparativo y la continuidad del último año, que no tienen año siguiente con que compararse).
+
+### 3. Errores y hallazgos, sobre lo legible
+
+#### Parte 1: estados financieros
+
+| | |
+|---|---|
+| **errores**, contados una vez aunque los vean varias etapas | **1.290**: 657 en el PDF (255 de ellos, un monto impreso en la línea de otra cuenta), 436 en el XML (la mayoría, cuentas cruzadas que el cruce de cifras no ve), 160 cuentas cruzadas en uno de los dos documentos sin poder decir cuál, 37 de continuidad |
+| fondo-año con al menos un error | **974: 13,1% de los legibles** (17,4 errores por cada 100 fondo-año) |
+| cómo se detectaron | 742 el PDF y el XML difieren; 405 un documento no cuadra por dentro; 109 difieren entre años; 34 de formato, documento o contra la CMF |
+| documentos que no cuadran por dentro | el PDF en 313 fondo-año (4,2%); el XML en 50 (0,7%) |
+| errores de origen (un error arrastrado a otra celda o al año siguiente cuenta una vez) | 1.052; 234 se propagan a otro estado, al XML o al año siguiente |
+| **errores que mueven el activo neto** (activo neto del ESF, ECP, resultado del ERI) | **230** en 220 fondo-año: **130** superan el umbral de error de valor cuota de su tipo de fondo (0,10% money market, 0,25% deuda, 0,50% el resto), 49 desde 0,01%, 51 menos |
+| errores de clasificación y otras líneas (no mueven el activo neto) | 1.060: cuenta equivocada, subtotal del EFE, cuenta cruzada. Tamaño sobre el activo neto: 515 desde 0,6%, 42 desde el umbral del tipo, 503 menos |
+| estados financieros distintos del envío diario a la CMF (base del valor cuota) | 28; 26 desde 0,01% del activo neto, 3 sobre el umbral de su tipo |
+| **precisión** (60 errores revisados a ciegas, estratificados por cómo se detectaron) | **88%** con el documento malo identificado (IC 95% 78–94%); **93%** son diferencias reales (84–97%); el tipo apunta al documento correcto en 43 de 44 |
+| hallazgos que no son error (presentación, reexpresiones, reclasificaciones, desglose distinto, rótulos, ajuste a mercado, conceptos sin cuenta en el XML) | 1.636 (8 de ellos, el PDF publicado sin estados); 1.291 fondo-año legibles tienen alguno (17,4%); con error o hallazgo, **26,3%** de los legibles |
+| estado financiero publicado como borrador | 1: la marca "BORRADOR" dibujada en todas las páginas del PDF oficial |
+| glosa contradictoria del propio modelo CMF ("Otros ingresos de operación pagados") | la copian 1.822 de 6.121 fondo-año que imprimen la cuenta (29,8%), en 14 de 28 administradoras |
+
+**Por cómo se leyó el documento**, la tasa de fondo-año con error es 13,7% en los PDF con texto, 12,2% en los mixtos y 5,1% en los escaneados. La de los escaneados es un **piso**, no una señal de que esos estados estén mejor: lo que en una página escaneada no cuadra se trata como lectura, y una muestra de esas cifras encontró un 13% de errores reales (4 de 30, IC 5–30%). Por vigencia: 14,2% en los fondos vigentes y 11,5% en los que ya no existen.
+
+**Por año**, la tasa de fondo-año con error es 9–10% en 2011–2012, los años con más escaneados (23–30% de los legibles); entre 13% y 16% en casi todos los años de 2013 a 2022 (2018: 10,3%), y 10–13% en 2023–2025.
+
+#### Parte 2: notas (en desarrollo)
+
+| | |
+|---|---|
+| notas separadas por número | 7.138 fondo-año (96,1%); los PDF escaneados, por OCR |
+| líneas del ESF y del ERI que citan su nota | 48.888 de 122.195 (40%); 269 líneas en 139 fondo-año remiten a la nota de otra cuenta |
+| líneas que dejan de citar su nota (NIC 1.113) | 946 líneas en 701 fondo-año: la cuenta cita su nota otro año y este no, el XML tampoco, y la nota está en el PDF. Presentación menor: no entra en el "con error o hallazgo" |
+| tabla TIR de compra / mercado de la Circular 1990 | en 304 de 979 fondo-año tipo 1 (346 tablas): 40 errores de la nota (29 con una columna de mercado que no corresponde, 8 invertidas entre un año y el siguiente, 3 mal restadas), 9 desviaciones sobre el 0,1% sin ajustar, 5 que suman las brechas en valor absoluto |
+| nota de cuotas en circulación | 18 donde valor cuota × cuotas no da el monto impreso (error de la nota); 102 donde una serie de la nota no da el cierre del ECP |
+| información estadística (fila de diciembre) | cuadra con el ESF en 6.118 de 6.266 legibles; donde total activo y activo neto se distinguen, la columna "Total de activos" es el total activo en el 95% y el activo neto en el 5% |
+| total parte 2 | 58 errores en 58 fondo-año; 255 hallazgos; 308 fondo-año con error o hallazgo (4,2% de los legibles), 206 de ellos sin caso en la parte 1 |
+
+La **gravedad** separa primero lo que mueve el activo neto, que es lo que el partícipe lee como el valor de su cuota, de los errores de clasificación, que no lo mueven. Una cartera puesta en la cuenta equivocada siempre supera el 0,6% del activo neto: su tamaño es un dato, no una consecuencia. El impacto mide cada error contra el activo neto del fondo (el mayor de las dos columnas del año) y el umbral de su tipo de fondo, tomado de la Nota 1 de los estados financieros (el resto usa 0,50%). Los umbrales son los de la industria local para errores de valor cuota, más estrictos que la referencia europea (CSSF 24/856: 0,20 / 0,50 / 1%). Nuestros errores son de lo informado, no del cálculo diario del valor cuota: un error sobre el umbral significa que el estado financiero informa mal una cifra en una magnitud que un auditor consideraría material, no que el valor cuota con que operaron los partícipes estuviera mal.
+
+Un **error** es una cifra que no cuadra con su propio documento, que difiere entre documentos cuando uno de ellos es demostrablemente el malo, o un monto impreso en la línea de otra cuenta. Por administradora, la tasa de celdas con error (parte 1) es 3,53%: comparando el intervalo de confianza de cada una con esa tasa, 9 están por debajo (0,34–2,43%), 5 por encima (4,87–11,11%), 5 no se distinguen y 11 tienen pocas celdas para decirlo. No se publican resultados por fondo ni por administradora (ver *Uso responsable*). Las cifras salen de `consolidacion/05_resumen.py` y `herramientas/inventario.py`; el contraste de los hallazgos con NIC 1, NIC 7 y NIIF 9 está en [`docs/contraste_ifrs.md`](docs/contraste_ifrs.md). Las cifras de cada versión anterior quedan en su tag (`v1-fm` a `v2.6-fm`); qué cambió en cada una, en [`docs/CAMBIOS.md`](docs/CAMBIOS.md).
 
 ## Cómo funciona
 
 El pipeline (`run.py`) corre en cinco bloques:
 
 1. **Extracción:** descarga el XML y el PDF de cada fondo-año desde la CMF y pasa el XML a tablas.
-2. **Lectura del PDF por posición:** reconstruye ESF, ERI, EFE y ECP desde las coordenadas de cada palabra (OCR con Tesseract para las páginas escaneadas), sin usar el XML para leer.
+2. **Lectura del PDF por posición:** reconstruye ESF, ERI, EFE y ECP desde las coordenadas de cada palabra (OCR con Tesseract para las páginas escaneadas, con un rescate para los PDF donde el texto no ubica los estados), sin usar el XML para leer.
 3. **Validaciones:** subtotales, identidades entre estados, cruce espejo XML ↔ PDF, comparativos contra el año siguiente, continuidad, formato contra el modelo CMF, testigos externos (cartola diaria, notas) y contenido de algunas notas.
 4. **Consolidación:** junta las señales de todas las etapas en casos únicos, une cada error con sus efectos (error de origen) y mide su impacto contra el activo neto.
 5. **Revisión:** ficha Excel por caso (XML, PDF y año anterior lado a lado) para la verificación manual.
+
+Antes de muestrear se diagnostica la base, no se corrige caso a caso: el inventario dice qué se puede leer y por qué no lo demás, y tres diagnósticos (`herramientas/diag_lectura.py`, `diag_plantilla.py`, `diag_sin_estados.py`) clasifican cada diferencia entre el PDF y el XML por su huella (un dígito, otra columna, otra fila, monto no leído, página completa) para corregir lo sistemático del lector primero y revisar a mano solo lo que queda.
 
 La tabla completa de etapas y scripts está en [`docs/etapas.md`](docs/etapas.md); los resultados de cada etapa por sí sola, en [`docs/resultados_por_etapa.md`](docs/resultados_por_etapa.md); cada regla y el caso que la originó, en [`docs/decisiones.md`](docs/decisiones.md).
 
 ## Validación
 
-**Precisión del conteo final (04c).** Siete muestras aleatorias estratificadas por tipo de error; las últimas cubren los tipos nuevos (cuentas cruzadas del XML, testigo de la nota, cuentas cruzadas con testigo del PDF o sin documento determinado). Un caso cuenta como confirmado si el error está en el documento que dice su tipo; para las cuentas cruzadas sin documento determinado, si es error de alguno de los dos. Los veredictos anteriores valen para los casos que siguen existiendo hoy con el mismo tipo (243 de 268).
+**Precisión del conteo final (v2.7).** 60 errores de la parte 1, sacados al azar y estratificados por cómo se detectaron (el documento no cuadra por dentro, el PDF y el XML difieren, difieren entre años, otros), 37 de ellos de fondos que ya no existen, sin repetir casos de muestras anteriores. Se revisaron a ciegas: la ficha muestra el PDF, el XML y las sumas de cada uno, pero no el tipo de error que asignó el pipeline. Cada caso tiene uno de cuatro veredictos: error del PDF, error del XML, lectura nuestra (falso positivo) u otro.
 
-| tipo | errores | revisados | confirmados | precisión (IC 95%) |
+| cómo se detectó | errores hoy | revisados | error con el documento identificado | diferencia real |
 |---|---|---|---|---|
-| error del PDF (etapas de v1, comparativo y nota de la Circular 1990) | 277 | 86 | 84 | 98% (92–99%) |
-| error del PDF: cifra en otra cuenta, con testigo (03j) | 166 | 22 | 21 | 95% (78–99%) |
-| error del XML (etapas de v1) | 86 | 45 | 43 | 96% (85–99%) |
-| error del XML: cuentas cruzadas (03j) | 210 | 56 | 56 | 100% (94–100%) |
-| cuenta cruzada, documento sin determinar (03j) | 102 | 16 | 15 | 94% (72–99%) |
-| continuidad | 23 | 18 | 18 | 100% (82–100%) |
-| **total** | **866**³ | **243** | **237** | **97,2% ± 2,3**⁴ |
+| el documento no cuadra por dentro | 405 | 16 | 14 (88%; IC 64–97%) | 14 |
+| el PDF y el XML difieren | 742 | 26 | 23 (88%; 71–96%) | 25 |
+| difieren entre años | 109 | 10 | 9 (90%; 60–98%) | 9 |
+| formato, documento, contra la CMF | 34 | 8 | 7 (88%; 53–98%) | 8 |
+| **total** | **1.290** | **60** | **53: 88% (IC 78–94%)** | **56: 93% (84–97%)** |
 
-Los 24 errores de la nota de la Circular 1990 (03q) entran al estrato del PDF sin estar en sus muestras; se revisaron 3 a mano, los tres confirmados. La precisión del estrato se recalcula con la próxima muestra.
+La precisión ponderada por el número de errores de cada estrato es la misma (88,3% y 93,0%): los cuatro estratos andan entre 87% y 90%. "Diferencia real" suma los 3 casos donde el PDF y el XML de verdad difieren pero ninguna nota dice cuál está bien. Los 4 falsos positivos son 3 lecturas nuestras (dos del ECP, una del ERI) y una fusión revelada en la Nota 1 que rompía la continuidad; buscados después en toda la base, los dos patrones del ECP resultaron casos aislados (0 y 2 bloques). El tipo de error apunta al documento correcto en 43 de 44 casos; en las cuentas cruzadas sin documento determinado que la revisión pudo resolver, las 7 eran del XML.
 
-³ Dos cuentas cruzadas sin documento determinado que además ven otras etapas no tienen casos revisados y no entran al estimador.
+**Lo que se escapa en los escaneados.** El pipeline trata como lectura lo que no cuadra en una página escaneada. Para medir cuánto error real esconde eso, se revisaron 30 de esas cifras (una por fondo-año, estratificadas por la huella que deja la diferencia): 4 eran errores reales (13%; IC 5–30%), dos de ellos un rótulo que el 03d ya cuenta como hallazgo. Las tasas de los años y documentos escaneados son por eso un piso.
 
-En las dos primeras muestras se volvieron a mirar casos no confirmados (nunca los confirmados), lo que solo puede subir la cifra. Las siguientes se revisaron en una sola pasada, sin volver sobre ningún veredicto. Lo no confirmado son diferencias de presentación entre PDF y XML sin un documento demostrablemente malo.
-
-⁴ Precisión ponderada por el número de errores de cada estrato (los estratos se muestrearon con tamaños distintos). La proporción simple de la muestra es 237/243 = 97,5%.
-
-La validación de cada etapa por separado está en [`docs/resultados_por_etapa.md`](docs/resultados_por_etapa.md#validación-por-etapa).
+La muestra de v2.6 (243 casos en siete muestras estratificadas por tipo de error, 97,2% ± 2,3) medía otra versión del motor, sin los fondos que ya no existen ni los errores que hoy se detectan; queda como referencia en el tag `v2.6-fm`. La validación de cada etapa por separado está en [`docs/resultados_por_etapa.md`](docs/resultados_por_etapa.md#validación-por-etapa).
 
 
 ## Hallazgos de método
+
+Cada cifra de esta sección es la de la versión en que se midió.
 
 **1. El cruce por números tiene un punto ciego.** Buscar cada cifra del XML en el PDF no detecta un error si el valor equivocado coincide con otra cifra del documento, porque no queda ningún monto huérfano. Por eso el 03b no busca cifras: **reconstruye cada estado y verifica que sume**. Medido: de 70 fondo-año con error estructural en el PDF, **35 no aparecen** entre los candidatos del cruce espejo. Lo mismo con el 03c: de 40 fondo-año con una identidad rota en el PDF, **30 no son candidatos** del cruce espejo; y de 29 con la identidad rota solo en el XML, 19 tampoco. Y con el 03d: de 57 fondo-año con error del PDF en el ECP, **37 no son candidatos** del cruce espejo.
 
@@ -118,23 +143,27 @@ Con eso, el ruido de lectura cayó a la mitad y la ubicación de subtotales subi
 
 **8. Saber que no suma no dice qué cifra está mala.** Cuando un subtotal del PDF no es la suma de sus líneas, el 03g sigue la cadena como en una auditoría (suma vertical, el nivel superior, el amarre con el balance): si el aumento neto y el saldo de efectivo cierran con la suma de las líneas, el subtotal impreso es el malo; si cierran con el impreso, es una línea. Antes de llamarlo error se descartan las firmas de lectura (signo, OCR, fila desplazada, una línea con el doble de la diferencia, redondeo por moneda). Dos pruebas resultaron útiles: un solo dígito distinto en una página de texto (la lectura de texto falla por estructura, no cambiando un dígito) y la misma cifra impresa en el informe del año y en el comparativo del siguiente (dos archivos distintos con el mismo número: lo escribió el emisor). Con eso apareció un error que el 03b daba por lectura. El marco general es la localización de errores de Fellegi y Holt (1976): el mínimo de cifras que hay que cambiar para que se cumplan todas las reglas.
 
-**9. Materialidad.** Como en una auditoría real, las diferencias iguales o menores a un umbral se registran como observación pero no se revisan: 100 en fondos en pesos (montos en M$) y 1 en fondos en otra moneda. Es una sola definición (`config.py`) que usan el cruce espejo (04), la estructura (03b) y las identidades (03c).
+**9. Diagnosticar la base antes de muestrear.** Revisar casos al azar descubre los problemas de lectura de a uno; clasificar todas las diferencias por su huella los muestra juntos. Antes de la muestra de los escaneados, las 3.943 cifras del PDF distintas de su XML se clasificaron por huella y por tres evidencias independientes: la otra versión impresa de la misma cifra (el comparativo del año siguiente), la confianza del OCR y qué fracción de la página difiere. Aparecieron cinco patrones con su causa: la nota de transición a IFRS tomada como estado en 2011, el encabezado de tres columnas de 2011 a dos alturas o centrado sobre columnas anchas, el borde de la tabla pegado al monto en el OCR, un monto partido en dos palabras por un espacio entre grupos de miles, y los montos del ECP escaneado unos puntos fuera de la línea de su glosa. Corregidos, las cifras escaneadas distintas del XML bajaron de 3,2% a 1,4%, la columna equivocada en OCR de 161 a 5, y el ECP escaneado leído subió 27%. El número de errores no cambió (1.289 → 1.290): esos problemas ya quedaban como lectura y no inflaban el conteo. La confusión más frecuente de Tesseract (el 8 leído como 3) casi no la corrige un segundo OCR con otras variantes (55 → 51): la comete con confianza alta, así que se clasifica como lectura por su par de dígitos, no por la confianza.
+
+**10. El PDF publicado puede no traer los estados.** De los 20 fondo-año donde ningún estado se ubicaba, el diagnóstico paso a paso separó cinco causas: un caché dañado al copiar los datos (2); PDF con las notas en texto y los estados escaneados, escaneados donde el texto del OCR apuntaba a páginas de notas, o un fondo de once días con montos de dos dígitos que el filtro de páginas descartaba (6, recuperados con OCR); sin PDF (2); estados presentes que el lector no arma (2), y **8 PDF publicados sin los estados**: cuatro de 2011 de una misma plantilla traen solo las notas, y cuatro traen una o dos páginas. Para el público, ese fondo-año no tiene estados financieros, aunque el XML sí los tenga.
+
+**11. Materialidad.** Como en una auditoría real, las diferencias iguales o menores a un umbral se registran como observación pero no se revisan: 100 en fondos en pesos (montos en M$) y 1 en fondos en otra moneda. Es una sola definición (`config.py`) que usan el cruce espejo (04), la estructura (03b) y las identidades (03c).
 
 ## Limitaciones
 
-- **PDF escaneados:** se leen con OCR (Tesseract). El 10% de los subtotales escaneados que no cuadra se trata como lectura, nunca como error, así que en esos documentos el método puede no ver un error real.
-- **Comparativos (03e/04b):** 12 líneas por fondo-año; el ECP y el detalle línea a línea todavía no entran a los casos. Lo que el 03c marca como dudoso (OCR o línea ubicada solo por glosa) se trata como lectura: de las marcadas por glosa, 1 de 10 era un error real.
-- **ERI con montos de 1–2 dígitos** (unos 40 fondo-año casi sin actividad): las columnas no se forman y el ERI no se ubica. Cualquier diferencia ahí sería inmaterial.
-- **ECP:** se verifica el 92,3% de los fondo-año; en 436 de ellos solo la columna Total, porque en la lectura las series no suman al Total. El resto (346) queda sin verificar: plantilla 235, sin texto 51, OCR 35, documento 25. Las series no se comparan con el XML una a una (sus nombres no coinciden entre documentos); una serie mal impresa se detecta solo cuando rompe a la vez su columna y la suma de su fila.
-- **2011:** algunas plantillas del primer año NIIF tienen un encabezado que el lector aún no reconoce; esos casos quedan como lectura, no como error.
-- **Solo fondos vigentes** (sesgo de supervivencia) y **solo el último envío** de cada fondo-año (los reenvíos no son observables).
+- **PDF escaneados:** se leen con OCR (Tesseract). Lo que no cuadra en una página escaneada se trata como lectura, nunca como error; una muestra encontró que el 13% de eso es error real (IC 5–30%). Las tasas de los escaneados (468 fondo-año completos y 139 mixtos, concentrados en 2011–2012) son un piso.
+- **Comparativos (03e/04b):** 12 líneas por fondo-año; el ECP y el detalle línea a línea todavía no entran a los casos. Lo que el 03c marca como dudoso (OCR o línea ubicada solo por glosa) se trata como lectura.
+- **ERI con montos de 1–2 dígitos** (fondos casi sin actividad o recién creados): las columnas no se forman y el estado no se ubica. Cualquier diferencia ahí sería inmaterial.
+- **ECP:** se lee el bloque del año en 7.221 de 7.428 fondo-año (97,2%); el 85,6% de los bloques es confiable (todas las filas suman al Total y el Total cuadra) y en 732 más solo se verifica el Total. Las series no se comparan con el XML una a una (sus nombres no coinciden entre documentos); una serie mal impresa se detecta solo cuando rompe a la vez su columna y la suma de su fila.
+- **Solo el último envío** de cada fondo-año: la CMF publica la última versión y los reenvíos no son observables.
+- **Documentos que ya no están en la CMF:** diez PDF de 2021 de fondos que ya no existen no se podían bajar; ocho se obtuvieron del sitio de la administradora y dos no están en ninguna parte.
 - **El cruce detecta desacuerdo, no culpa.** Cuál de los dos documentos tiene el error se determina con un tercer punto (el otro documento, el comparativo del año siguiente, el amarre entre estados) y, en las muestras, en revisión manual.
-- **El conteo es por celda:** un error que se arrastra a varias celdas cuenta en cada una; el 04e lo une a su origen (684 errores de origen para 850 errores) cuando la diferencia es la misma. Un arrastre que suma otra diferencia en el camino queda como dos errores.
-- **La precisión se midió con 243 casos:** los límites inferiores por tipo van de 72% (cuentas cruzadas sin documento determinado, 16 revisados) a 94% (cuentas cruzadas del XML). Los hallazgos que no son error tienen precisión medida solo en una muestra de 36.
-- **Cuentas cruzadas sin documento determinado (103):** se sabe que uno de los dos documentos está mal, no cuál; en la muestra, 12 eran del XML y 3 del PDF. Las que solo tienen como testigo al PDF del año vecino (57) siguen como hallazgo hasta medirlas.
-- **Cobertura:** 97,8% de los peldaños que aplican. Lo que falta (2,2 puntos): ECP que no se pudo verificar 0,94 (0,77 por plantilla), PDF que no es del fondo-periodo 0,45, OCR 0,35, peldaños que dependen de otro estado o año 0,24, ECP escaneado sin OCR útil 0,21.
-- **Cuentas cruzadas en el XML:** se cuentan como error porque el XML no dice lo mismo que su propio PDF. Las que se repiten en tres o más fondos de una administradora el mismo año (51 de 242 celdas) son un mapeo sistemático del XML de esa administradora, no errores independientes.
-- **Notas:** 259 fondo-año no se pudieron partir en notas (163 sin texto); la referencia de nota se lee en una minoría de las cuentas cruzadas (el EFE no cita notas).
+- **El conteo es por celda:** un error que se arrastra a varias celdas cuenta en cada una; el 04e lo une a su origen (1.052 errores de origen para 1.290 errores) cuando la diferencia es la misma. Un arrastre que suma otra diferencia en el camino queda como dos errores.
+- **La precisión se midió con 60 casos:** los intervalos por estrato son anchos (el más bajo, 53–98%, en el estrato de 8 casos). Los hallazgos que no son error tienen precisión medida solo en una muestra de 36 (v2.6).
+- **Cuentas cruzadas sin documento determinado (160):** se sabe que uno de los dos documentos está mal, no cuál; en la muestra, las 7 que se pudieron resolver eran del XML. Las que solo tienen como testigo al PDF del año vecino siguen como hallazgo.
+- **Cobertura:** 97,8% de los peldaños que aplican; lo que falta es sobre todo ECP que no se pudo verificar y OCR.
+- **Cuentas cruzadas en el XML:** se cuentan como error porque el XML no dice lo mismo que su propio PDF. Las que se repiten en tres o más fondos de una administradora el mismo año (92 de 381 celdas, en 23 grupos administradora-año) son un mapeo sistemático del XML de esa administradora, no errores independientes.
+- **Notas:** 292 fondo-año no se pudieron partir en notas; la referencia de nota se lee en una minoría de las cuentas cruzadas (el EFE no cita notas).
 
 ## Uso responsable
 
@@ -148,11 +177,11 @@ pip install -r requirements.txt
 python run.py --lista          # etapas disponibles
 python run.py                  # pipeline completo (la descarga es lenta y reanudable)
 python run.py --solo 03b       # una etapa
-python run.py --desde 04       # desde una etapa en adelante
+python run.py --desde 04       # desde una etapa en adelante (la última, 05i, es el inventario del universo)
 pytest -q                      # tests (no requieren datos ni red)
 ```
 
-El OCR requiere Tesseract instalado (con el idioma español); si no está, la etapa se omite con un aviso. Los datos van en la carpeta definida por `CMF_HOME` (variable de entorno).
+El OCR requiere Tesseract instalado (con el idioma español); si no está, la etapa se omite con un aviso. Los datos van en la carpeta definida por la variable de entorno `CMF_HOME` (sin ella, `data/` dentro del repo). Las etapas que leen PDF usan todos los núcleos menos dos; `CMF_PROCESOS=4 python run.py` los limita (útil con un disco externo que se desconecta bajo carga).
 
 Los datos (`data/`) y las planillas de verificación manual (`verificacion/`) no se versionan.
 
@@ -162,7 +191,7 @@ Los datos (`data/`) y las planillas de verificación manual (`verificacion/`) no
 run.py                      orquestador del pipeline
 config.py                   rutas y parámetros compartidos (materialidad)
 extraccion/                 01 descarga, 02 parser del XML, 03k tipo de fondo, 03n notas y su OCR
-validaciones/fidelidad/     03 cruce espejo, 03a coordenadas y OCR, 03f documento
+validaciones/fidelidad/     03 cruce espejo, 03a coordenadas, OCR y rescate de escaneados, 03f documento
 validaciones/estructura/    03b subtotales, 03c identidades, 03d ECP, 03e comparativos, 03g localización
 validaciones/formato/       03h formato, 03l medición, 03q Circular 1990, 03r referencias, 03s cuotas, 03t borrador
 validaciones/testigos/      03i cartola diaria CMF, 03j cuentas cruzadas
@@ -171,10 +200,14 @@ consolidacion/              04 candidatos, 04b casos, 04c conteo único, 04d esc
 motor/                      hechos del XML y del PDF, lecturas y reglas comunes
 catalogo/                   cuentas e identidades del modelo CMF, como datos
 comun/                      lectores por coordenadas, OCR, secciones, emparejamiento
-herramientas/               diagnósticos y revisión manual asistida
+herramientas/               inventario del universo, diagnósticos de lectura y revisión manual asistida
 tests/                      tests unitarios (pytest)
 docs/                       decisiones, cambios por versión, etapas, resultados por etapa, contraste IFRS, mapa
 ```
+
+## Sobre el uso de IA
+
+Este proyecto se desarrolló con Claude (Anthropic) como asistente de programación y análisis. Gran parte del código surgió de esa colaboración: yo definí las preguntas, el criterio de auditoría (qué cuadra contra qué, qué documento sirve de testigo, qué es error y qué es presentación, el umbral de materialidad) y la interpretación de los resultados; revisé y ejecuté cada etapa y revisé a mano las muestras de precisión contra los documentos originales. Varias hipótesis, mías y de la IA, se descartaron al contrastarlas con los datos; quedan en [`docs/decisiones.md`](docs/decisiones.md). La consulta a la CMF y la responsabilidad por lo publicado son mías.
 
 ---
 

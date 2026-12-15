@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from config import CMF_HOME
+from config import CMF_HOME, PROCESOS
 
 DIR_ARCHIVOS = CMF_HOME / "archivos"
 SALIDA = CMF_HOME / "procesado" / "marca_agua.csv"
@@ -83,7 +83,7 @@ def main():
             if (p.parent.parent.name, int(p.parent.name), (p.stem.split("_")[1] + "_" + p.stem.split("_")[2])
                 if p.stem.count("_") >= 3 else "") in usados]
     print(f"PDF del ultimo envio: {len(pdfs)}; se revisan las primeras {PAGINAS} paginas de cada uno")
-    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as ex:
+    with ProcessPoolExecutor(max_workers=PROCESOS) as ex:
         res = list(ex.map(revisar, map(str, pdfs), chunksize=20))
     d = pd.DataFrame(res, columns=["pdf", "marca", "letras", "color", "error"])
     d["rut"] = d["pdf"].map(lambda p: Path(p).parent.parent.name)

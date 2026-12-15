@@ -1,8 +1,8 @@
 # Resultados y validación por etapa
 
-Cifras de cada etapa por sí sola (señales). El conteo único de errores, que junta lo que ven varias etapas, es el del [README](../README.md#en-cifras-v26-fondos-mutuos).
+Cifras de cada etapa por sí sola (señales). El conteo único de errores, que junta lo que ven varias etapas, es el del [README](../README.md#en-cifras-v27-fondos-mutuos).
 
-**Universo:** 4.512 estados financieros anuales de fondos mutuos vigentes, 2011–2025. Las cifras de esta sección son las de cada etapa por sí sola (señales); el conteo único de errores, que junta lo que ven varias etapas, es el de *En cifras*.
+**Universo:** 4.512 estados financieros anuales de fondos mutuos vigentes, 2011–2025 (cifras de v2.6; el universo de v2.7, con los fondos que ya no existen, es de 7.430 y sus cifras por etapa están en la salida de cada script). Las cifras de esta sección son las de cada etapa por sí sola (señales); el conteo único de errores, que junta lo que ven varias etapas, es el de *En cifras*.
 
 ## Estructura de los estados leída desde el PDF (03b)
 

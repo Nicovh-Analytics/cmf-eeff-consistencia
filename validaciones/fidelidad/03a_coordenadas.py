@@ -35,7 +35,7 @@ import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from config import CMF_HOME
+from config import CMF_HOME, PROCESOS
 from comun.lector import paginas_lector
 
 import pandas as pd
@@ -44,7 +44,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DIR_ARCHIVOS = CMF_HOME / "archivos"
 DIR_PROC = CMF_HOME / "procesado"
 DIR_COORDS = CMF_HOME / "coords_pdf"
-N_PROCESOS = max(1, (os.cpu_count() or 2) - 2)
+N_PROCESOS = PROCESOS          # config.py (CMF_PROCESOS)
 VERSION = 1
 UMBRAL_ESPACIADA = 0.5   # fraccion de palabras con letras que son de 1 caracter
 HUECO_LETRA = 1.5        # pt: entre letras de una palabra -1..+0,7; entre palabras 1,6+ (con blanco explicito)
