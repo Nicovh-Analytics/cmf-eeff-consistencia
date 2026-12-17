@@ -147,7 +147,7 @@ Con eso, el ruido de lectura cayó a la mitad y la ubicación de subtotales subi
 
 **10. El PDF publicado puede no traer los estados.** De los 20 fondo-año donde ningún estado se ubicaba, el diagnóstico paso a paso separó cinco causas: un caché dañado al copiar los datos (2); PDF con las notas en texto y los estados escaneados, escaneados donde el texto del OCR apuntaba a páginas de notas, o un fondo de once días con montos de dos dígitos que el filtro de páginas descartaba (6, recuperados con OCR); sin PDF (2); estados presentes que el lector no arma (2), y **8 PDF publicados sin los estados**: cuatro de 2011 de una misma plantilla traen solo las notas, y cuatro traen una o dos páginas. Para el público, ese fondo-año no tiene estados financieros, aunque el XML sí los tenga.
 
-**11. Materialidad.** Como en una auditoría real, las diferencias iguales o menores a un umbral se registran como observación pero no se revisan: 100 en fondos en pesos (montos en M$) y 1 en fondos en otra moneda. Es una sola definición (`config.py`) que usan el cruce espejo (04), la estructura (03b) y las identidades (03c).
+**11. Materialidad.** Como en una auditoría real, las diferencias iguales o menores a un umbral se registran como observación pero no se revisan: 100 en fondos en pesos (montos en M$) y 1 en fondos en otra moneda. Es una sola definición (`config.py`) para todas las etapas que comparan montos: el cruce espejo (04), la estructura (03b), las identidades (03c), el ECP (03d), los comparativos (04b) y la continuidad del XML (07); hasta v2.7 las tres últimas no la aplicaban.
 
 ## Limitaciones
 

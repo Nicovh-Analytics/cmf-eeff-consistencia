@@ -34,8 +34,10 @@ Contexto (no forma casos; se reporta): candidatos del 04 (fondo-anio) y comparat
 modificados del 07 sin pareja en el 04b.
 
 Lee:      las salidas de 03b (y sus renglones), 03c, 03d, 03f, 03g, 04, 04b y 07 en data/procesado
+          encabezados.csv (moneda: umbral de materialidad), notas_texto.parquet (03n: fusiones contadas en las notas)
 Escribe:  data/procesado/casos_unicos.csv, casos_unicos_senales.csv
 """
+import re
 import sys
 
 import pandas as pd
@@ -53,6 +55,17 @@ ESTADO = {"total_activo": "ESF", "total_pasivo": "ESF", "activo_neto": "ESF", "e
 TOTAL = {"activo_neto", "resultado_eri", "resultado_eri_despues", "saldo_final", "total_activo", "total_pasivo",
          "evolucion_efectivo"}
 NIVEL = {"documento": -1, "linea": 0, "subtotal": 1, "total": 2, "identidad": 3}
+# Materialidad (D-CU42): una sola regla para las fuentes con diferencia numerica. Hasta v2.7 la aplicaban el 04,
+# el 03b y el 03c; la continuidad del 07 y las celdas del ECP (03d) no, y la tanda 1 de precision encontro
+# errores reales de 2, 3 y 14 M$ contados como error. Bajo el umbral de la moneda la senal es "inmaterial".
+FUENTES_CUANT = {"03b", "03c", "03d", "07", "04b"}
+# Fusion revelada en las notas (D-CU42): la palabra, un verbo de hecho ocurrido y el anio del informe en la misma
+# ventana. Sin el verbo, el texto del reglamento ("no se cobra remuneracion frente a una fusion o division") se
+# tomaba como fusion: 375 fondo-anio en la primera corrida.
+RE_FUSION = re.compile(r"fusi[oó]n|fusiona|absor[bv]i|absorci[oó]n|absorbente", re.I)   # "absorvio" en un PDF real
+RE_HECHO = re.compile(r"absor[bv]i[oó]|absorbe\b|fusion[oó]|fusionaron|materializ|perfeccion|absorbente|absorbido|"
+                      r"se\s+incorpor", re.I)
+VENTANA_FUSION = 250
 # Glosa de otra cuenta, montos impresos una linea corridos y estado impreso dos veces: los decide el 03h
 # (formato.csv). Hasta v1 la glosa de otra cuenta se filtraba con una lista de pares revisados (PARES_GLOSA,
 # muestra 2026-11-12); el 03h la reemplaza con una regla general: la glosa es casi la oficial de la otra cuenta
@@ -656,6 +669,50 @@ def senales_sin_estados():
                          "pagina": pd.NA})
 
 
+def aplicar_materialidad(t, monedas):
+    """Senales de error de fuentes con diferencia numerica, con 0 < |dif| <= umbral de la moneda del
+    fondo-anio -> clase "inmaterial" (no forman caso). La diferencia 0 es de las que no miden un monto
+    (documento, formato) y no se toca. monedas: {(rut, anio): moneda}."""
+    umbral = pd.Series([umbral_materialidad(monedas.get((r, a), "")) for r, a in zip(t["rut"], t["anio_doc"])],
+                       index=t.index)
+    bajo = (t["fuente"].isin(FUENTES_CUANT) & (t["clase"] == "error") & (t["nivel"] != "documento")
+            & (t["adif"] > 0) & (t["adif"] <= umbral))
+    t = t.copy()
+    t.loc[bajo, "clase"] = "inmaterial"
+    return t, bajo
+
+
+def fusion_en_nota(texto, anio):
+    """Fragmento de la nota donde se cuenta una fusion o absorcion ocurrida (verbo de hecho) junto al anio del
+    informe, o None."""
+    texto = str(texto)
+    for m in RE_FUSION.finditer(texto):
+        v = texto[max(0, m.start() - VENTANA_FUSION): m.end() + VENTANA_FUSION]
+        if RE_HECHO.search(v) and re.search(rf"\b{int(anio)}\b", v):
+            return re.sub(r"\s+", " ", texto[max(0, m.start() - 80): m.end() + 120]).strip()
+    return None
+
+
+def fusiones_notas():
+    """{(rut, anio): fragmento} de los fondo-anio cuyas notas (03n) cuentan una fusion de ese anio. Todas las
+    notas, no solo la 1: hay informes que la cuentan en hechos relevantes o posteriores."""
+    ruta = P / "notas_texto.parquet"
+    if not ruta.exists():
+        print("(sin notas_texto.parquet: correr el 03n para detectar fusiones en la Nota 1)")
+        return {}
+    n = pd.read_parquet(ruta, columns=["rut", "anio", "n", "texto"])
+    n = n[n["texto"].astype(str).str.contains(RE_FUSION)]
+    out = {}
+    for r in n.sort_values(["rut", "anio", "n"]).itertuples():
+        k = (str(r.rut), int(r.anio))
+        if k not in out:
+            f = fusion_en_nota(r.texto, r.anio)
+            if f:
+                out[k] = f
+    print(f"fusiones contadas en las notas del anio del informe: {len(out)} fondo-anio")
+    return out
+
+
 def senales():
     s = []
     # 03b: subtotal que no suma (PDF)
@@ -806,6 +863,11 @@ def senales():
     t = t.reindex(columns=COLS + ["grupo"])
     t["anio_doc"] = t["anio_doc"].astype(int)
     t["adif"] = t["dif"].abs().fillna(0)
+    enc = pd.read_csv(P / "encabezados.csv", dtype={"rut": str}, usecols=["rut", "anio", "moneda", "es_ultimo_envio"])
+    mon = enc[enc["es_ultimo_envio"]].drop_duplicates(["rut", "anio"]).set_index(["rut", "anio"])["moneda"].to_dict()
+    t, bajo = aplicar_materialidad(t, mon)
+    print(f"materialidad: {int(bajo.sum())} senales de error bajo el umbral -> inmaterial "
+          f"({t.loc[bajo, 'fuente'].value_counts().to_dict()})")
     return t
 
 
@@ -909,6 +971,7 @@ def agrupar(t):
 
 def tipificar(t):
     fus = fusiones()
+    fus_n1 = fusiones_notas()
     out = []
     for cid, g in t[t["caso_id"].notna()].groupby("caso_id"):
         otras = (g["fuente"] != "04").any()
@@ -965,6 +1028,13 @@ def tipificar(t):
         if fz and es_cont:
             tipo = "criterio"
             evid = f"fusion {fz.get('fecha', '')} {fz.get('absorbido', '')}: {fz.get('evidencia', '')}".strip()
+        elif es_cont and tipo != "error_XML" and (raiz["rut"], int(raiz["anio_doc"])) in fus_n1:
+            # Las notas del informe cuentan una fusion de ese anio (tanda 1 de precision, 2026-12-16): el
+            # quiebre de continuidad es la fusion sumada al saldo inicial, no un error. Solo si el quiebre esta
+            # en el PDF (o es la identidad del 07): si el PDF es continuo y solo el XML quiebra, la fusion no
+            # lo explica y sigue siendo error del XML (un caso revisado asi en 2020).
+            tipo = "posible_fusion"
+            evid = "notas: " + fus_n1[(raiz["rut"], int(raiz["anio_doc"]))][:200]
         elif tipo == "error_PDF+XML" and es_cont:
             # Quiebre de continuidad en el PDF y en el XML a la vez, sin fusion registrada: en la muestra
             # de precision los 5 eran fusiones (D-CU12). Se revisa la nota antes de llamarlo error.
