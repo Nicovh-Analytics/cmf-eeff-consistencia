@@ -1397,3 +1397,15 @@ Cada caso lleva el mecanismo con que se detecto (interno, testigo CMF, entre ani
 **Muestra de escaneados.** 30 cifras OCR de la clase revisar del diag_lectura, una por fondo-anio, estratificadas por huella: 4 errores reales (13%; IC 5-30%), 2 de ellos rotulos que el 03d ya cuenta. Las tasas de los escaneados son un piso.
 
 La precision de v2.6 (97,2% sobre 243) mide otra version del motor; queda como referencia en su tag.
+
+### D-CU42. Materialidad en todas las etapas con monto y fusion contada en las notas (2026-12-16, 2026-12-17)
+
+**Problema.** La tanda 1 de precision (30 errores al azar, a ciegas) encontro tres errores reales de 2, 3 y 14 M$ contados como error: la continuidad del XML (07) y las celdas del ECP (03d) no aplicaban el umbral de materialidad que si aplicaban el 04, el 03b y el 03c. Y una fusion por absorcion sumada al saldo inicial del 1 de enero quedo como error de continuidad: la regla de D-CU12 solo la reconocia si el quiebre estaba en el PDF y en el XML a la vez, o si la fusion estaba en la lista privada.
+
+**Decision.**
+- Materialidad: en el 04c, toda senal de error de una fuente con diferencia numerica (03b, 03c, 03d, 07, 04b) con 0 < |dif| <= umbral de la moneda (100 en M$, 1 en otra moneda) pasa a "inmaterial" y no forma caso. Las diferencias 0 (documento, formato) no se tocan.
+- Fusion: si alguna nota del informe (03n) cuenta una fusion o absorcion ocurrida (la palabra, un verbo de hecho: absorbio, se fusiono, se materializo, absorbente, absorbido; y el anio del informe, a menos de 250 caracteres), el quiebre de continuidad del ECP de ese fondo-anio es posible_fusion (hallazgo de reexpresion), con el fragmento como evidencia. Sin el verbo, el texto del reglamento ("no se cobra remuneracion frente a una fusion o division") pasaba por fusion: 375 fondo-anio en la primera corrida. Se buscan todas las notas, no solo la 1: un informe la contaba en la nota 30. La nota del anio siguiente que repite una fusion anterior no cuenta.
+
+Solo si el quiebre esta en el PDF (o es la identidad del 07): si el PDF es continuo y solo el XML quiebra, la fusion no lo explica y sigue como error del XML (un caso de 2020 revisado asi; el aviso general de fusiones de la administradora lo habia convertido en posible_fusion).
+
+**Efecto.** Errores 1.290 -> 1.271. Materialidad: 32 senales de error pasan a inmateriales (07: 22, 03d: 6, 03c: 4); los errores de 2 o 3 que quedan son de fondos en dolares (umbral 1 MUSD). Errores de continuidad 37 -> 30, del XML 436 -> 424, XML que no cuadra por dentro 50 -> 43, que mueven el activo neto 230 -> 220 (sobre el umbral del tipo 130 -> 128); fondo-anio con error 974 -> 958 (12,9%). Fusion contada en las notas: 3 fondo-anio con evidencia (5 casos), los dos de la muestra entre ellos; la regla de D-CU12 deja 3 mas sin evidencia (2012). El conteo de fondo-anio con una fusion mencionada en sus notas (774) incluye avisos generales de la administradora; solo actua sobre un quiebre de continuidad del PDF.
