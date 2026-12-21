@@ -28,3 +28,25 @@ def test_niveles():
     an = {("X", 2020, "actual"): 100000.0, ("Y", 2020, "actual"): 100000.0}
     d = m.impacto(cu, tf, an)
     assert d["impacto"].tolist() == ["alto", "medio", "alto", "bajo", "sin_base"]
+
+
+def test_rel_partida():
+    """Segunda escala (materialidad por naturaleza): la dif contra la propia linea del XML."""
+    cu = pd.DataFrame([dict(caso_id=1, rut="Y", anio_doc=2025, columna="actual", tipo="error_PDF", estado_raiz="EFE",
+                            linea_raiz="aumento_neto", dif=8036.0),     # clave del catalogo
+                       dict(caso_id=2, rut="Y", anio_doc=2025, columna="actual", tipo="error_XML", estado_raiz="ESF",
+                            linea_raiz="OtrasCuentasPorCobrar", dif=50.0),   # codigo XML
+                       dict(caso_id=3, rut="Y", anio_doc=2025, columna="actual", tipo="error_PDF", estado_raiz="ECP",
+                            linea_raiz="continuidad/total", dif=50.0),       # celda del ECP: sin base
+                       dict(caso_id=4, rut="Y", anio_doc=2025, columna="actual", tipo="error_XML", estado_raiz="ESF",
+                            linea_raiz="OtrosActivos", dif=900.0)])          # cuenta cruzada: XML en 0
+    an = {("Y", 2025, "actual"): 30_000_000.0}
+    aum = m.catalogo.codigo("aumento_neto")
+    val = {("Y", 2025, "actual", aum): 20473.0, ("Y", 2025, "actual", "OtrasCuentasPorCobrar"): 10000.0,
+           ("Y", 2025, "actual", "OtrosActivos"): 0.0}
+    d = m.impacto(cu, pd.DataFrame(columns=["rut", "anio", "tipo"]), an, val)
+    assert d["impacto"].tolist() == ["bajo"] * 4                 # contra el activo neto, inmaterial
+    assert round(d.loc[0, "rel_partida"], 3) == 0.393 and d.loc[0, "material_partida"] is True
+    assert d.loc[1, "rel_partida"] == 0.005 and d.loc[1, "material_partida"] is False
+    assert pd.isna(d.loc[2, "rel_partida"])
+    assert d.loc[3, "rel_partida"] == 1.0

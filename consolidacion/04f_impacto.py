@@ -27,9 +27,17 @@ Por eso dos escalas:
 
 sin_base: el fondo-anio no tiene activo neto en el XML (o es 0).
 
+rel_partida: la misma diferencia contra la propia linea (|dif| / max(|valor de la linea en el XML|, |dif|),
+misma columna; acotada a 100%: una cuenta cruzada con la linea del XML en 0 pesa el 100% de su linea). Contra el activo neto un error de 8.036 en un fondo de 30 millones es 0,03%; contra un aumento
+neto del efectivo de 20.473 es 39%. No cambia el impacto (que sigue siendo contra el activo neto): es una
+segunda escala, la de la materialidad por naturaleza (NIA 450: monto y naturaleza de la incorreccion, en
+relacion con la clase de transacciones o saldo). Sin valor para las celdas del ECP por serie y las
+identidades del XML (no son una linea con codigo): NaN. Corte provisional: PARTIDA (10%), con la tabla de
+sensibilidad en consola.
+
 Lee:      casos_unicos.csv (04c), tipo_fondo.csv (03k), hechos del XML (activo neto)
 Escribe:  casos_impacto.csv (caso_id, rut, anio_doc, columna, tipo, activo_neto, rel_an, tipo_fondo,
-          umbral_tipo, afecta_vc, impacto)
+          umbral_tipo, afecta_vc, impacto, base_partida, rel_partida, material_partida)
 """
 import re
 import sys
@@ -37,6 +45,7 @@ import sys
 import numpy as np
 import pandas as pd
 
+import catalogo
 from config import CMF_HOME
 from motor import hechos
 
@@ -45,6 +54,7 @@ UMBRAL_TIPO = {1: 0.0010, 2: 0.0025, 3: 0.0025}      # tipos 4 a 8 y sin tipo: 0
 UMBRAL_OTRO = 0.0050
 ALTO_SIEMPRE = 0.006
 OPERATIVO = 0.0001
+PARTIDA = 0.10          # provisional: material por naturaleza si la dif es >= 10% de la propia linea
 AN = "ActivoNetoAtribuibleALosParticipes"
 # lineas del ESF y del ERI que son el activo neto o el resultado (no "ResultadoEnVenta...", que es una linea)
 RE_VC = re.compile(r"^(?:activo_neto|resultado_eri|resultado_eri_despues|utilidad_operacion)$|"
@@ -79,7 +89,27 @@ def activo_neto(x):
     return dict(zip(zip(a["rut"], a["anio"], col), a["valor"].abs()))
 
 
-def impacto(cu, tf, an):
+def valores_lineas(x):
+    """{(rut, anio, columna, codigo): |valor| del XML, total del fondo (sin serie)}."""
+    t = x[x["serie"] == ""]
+    col = t["contexto"].map({"PeriodoActual": "actual", "PeriodoAnterior": "anterior"})
+    return dict(zip(zip(t["rut"], t["anio"], col, t["codigo"]), t["valor"].abs()))
+
+
+def codigo_linea(linea):
+    """linea_raiz del 04c -> codigo XML: una clave del catalogo ('aumento_neto') o ya un codigo. Las celdas del
+    ECP ('continuidad/total') y las identidades del 07 ('ECP inicio total (act) = ...') no tienen uno."""
+    l_ = str(linea)
+    if "/" in l_ or " " in l_:
+        return None
+    try:
+        return catalogo.codigo(l_)
+    except KeyError:
+        return l_
+
+
+def impacto(cu, tf, an, val=None):
+    val = val or {}
     tipo_f = dict(zip(zip(tf["rut"], tf["anio"]), tf["tipo"]))
     filas = []
     for r in cu.itertuples():
@@ -92,9 +122,16 @@ def impacto(cu, tf, an):
         t = None if t is None or pd.isna(t) else int(t)
         u = UMBRAL_TIPO.get(t, UMBRAL_OTRO)
         vc = afecta_vc(r.estado_raiz, r.linea_raiz)
+        cod = codigo_linea(r.linea_raiz)
+        bp = val.get((r.rut, r.anio_doc, col, cod)) if cod else None
+        # con la linea del XML en 0 (cuenta cruzada, monto en otra linea) la dif es toda la linea
+        bp = max(bp, abs(r.dif)) if bp is not None and not pd.isna(bp) and not pd.isna(r.dif) else None
+        bp = bp if bp else None
+        rp = abs(r.dif) / bp if bp and not pd.isna(r.dif) else np.nan
         filas.append(dict(caso_id=r.caso_id, rut=r.rut, anio_doc=r.anio_doc, columna=r.columna, tipo=r.tipo,
                           estado_raiz=r.estado_raiz, linea_raiz=r.linea_raiz, dif=r.dif, activo_neto=base,
-                          rel_an=rel, tipo_fondo=t, umbral_tipo=u, afecta_vc=vc, impacto=nivel(rel, u, vc, r.tipo)))
+                          rel_an=rel, tipo_fondo=t, umbral_tipo=u, afecta_vc=vc, impacto=nivel(rel, u, vc, r.tipo),
+                          base_partida=bp, rel_partida=rp, material_partida=bool(rp >= PARTIDA) if bp else pd.NA))
     return pd.DataFrame(filas)
 
 
@@ -102,7 +139,8 @@ def main():
     cu = pd.read_csv(P / "casos_unicos.csv", dtype={"rut": str})
     tf = (pd.read_csv(P / "tipo_fondo.csv", dtype={"rut": str}) if (P / "tipo_fondo.csv").exists()
           else pd.DataFrame(columns=["rut", "anio", "tipo"]))
-    d = impacto(cu, tf, activo_neto(hechos.xml()))
+    x = hechos.xml()
+    d = impacto(cu, tf, activo_neto(x), valores_lineas(x))
     d.to_csv(P / "casos_impacto.csv", index=False, encoding="utf-8-sig")
 
     pd.set_option("display.width", 200)
@@ -115,6 +153,17 @@ def main():
     print(pd.crosstab(err["impacto"], err["tipo"], margins=True).reindex(orden + ["All"]).to_string())
     print("\nrel_an de los errores (|dif| / activo neto), percentiles:")
     print((err["rel_an"].describe(percentiles=[.25, .5, .75, .9, .99]).drop("count") * 100).round(4).to_string())
+    # Segunda escala: contra la propia linea. Lo que interesa son los errores bajo el umbral del activo neto
+    # (impacto medio o bajo) que pesan mucho en su linea: inmateriales por monto, no por naturaleza.
+    conp = err[err["rel_partida"].notna()]
+    bajo = conp[conp["impacto"].isin(["medio", "bajo"])]
+    print(f"\nrel_partida (|dif| / la propia linea en el XML): con base {len(conp)} de {len(err)} errores")
+    print("  errores bajo el umbral del activo neto (impacto medio o bajo) segun su peso en la linea:")
+    for c in (0.01, 0.05, 0.10, 0.25, 0.50):
+        print(f"    >= {c:>4.0%} de la linea: {int((bajo['rel_partida'] >= c).sum()):>4} de {len(bajo)}")
+    print(f"  material por naturaleza (>= {PARTIDA:.0%}, corte provisional): "
+          f"{int((bajo['rel_partida'] >= PARTIDA).sum())}; por estado: "
+          f"{bajo[bajo['rel_partida'] >= PARTIDA]['estado_raiz'].value_counts().to_dict()}")
     ev = d[d["tipo"] == "difiere_envio_diario"]
     if len(ev):
         print(f"\ndifiere_envio_diario: {len(ev)}; por impacto {ev['impacto'].value_counts().to_dict()}")
