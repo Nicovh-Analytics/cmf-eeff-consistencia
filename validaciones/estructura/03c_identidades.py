@@ -10,6 +10,10 @@ Identidades (por columna actual/anterior):
   activo_menos_pasivo    ESF: total activo - total pasivo = activo neto atribuible a participes
   ingresos_menos_gastos  ERI: total ingresos - total gastos = utilidad (perdida) de la operacion
   efectivo_esf_efe       ESF vs EFE: efectivo y efectivo equivalente = saldo final del EFE
+  variacion_efectivo     ESF vs EFE (solo columna actual): aumento neto del EFE = efectivo del ESF al
+                         cierre - efectivo del ESF al cierre anterior - diferencia de cambio sobre el
+                         efectivo. No usa el saldo inicial del EFE: ve un EFE que no lo imprime y deja
+                         el saldo final igual al aumento del anio (tanda 2, 2026-12)
 
 Los totales se toman del 03b (estructura_efe.csv: misma ubicacion, mismas
 clases). Las lineas nuevas salen de los hechos del PDF (motor/hechos.pdf: los
@@ -52,7 +56,8 @@ DIR_PROC = CMF_HOME / "procesado"
 # Lineas que el 03b no ubica (clave del catalogo): activo neto y utilidad para las identidades, efectivo
 # y saldo final para el cruce ESF-EFE, y el resultado del ERI antes y despues de distribucion para el 03d.
 LINEAS = {k: dict(estado=catalogo.estado(k), codigo=catalogo.codigo(k)) for k in
-          ("activo_neto", "utilidad_operacion", "efectivo", "saldo_final", "resultado_eri", "resultado_eri_despues")}
+          ("activo_neto", "utilidad_operacion", "efectivo", "saldo_final", "resultado_eri", "resultado_eri_despues",
+           "dif_cambio")}
 METODO = {"ambos": "glosa_y_valor", "glosa": "solo_glosa", "valor": "valor", "posicion": "posicion"}
 
 
@@ -85,9 +90,22 @@ def _evaluador(nombre):
 
 
 IDENTIDADES = {n: _evaluador(n) for n in TERMINOS}
+
+# variacion_efectivo cruza las dos columnas del ESF, asi que no es una regla por columna del catalogo.
+# Signo laxo como en las otras: el aumento y la diferencia de cambio pueden venir impresos sin signo.
+VARIACION = ["aumento_neto", "efectivo", "efectivo_inicio", "dif_cambio"]
+
+
+def _var(an, e, i, d):
+    return an - (e - i - d)
+
+
+def _var_laxa(an, e, i, d):
+    return min(abs(sa * an - (e - i - sd * d)) for sa in (1, -1) for sd in (1, -1))
 # termino que es el total de cada regla (el lado izquierdo de la identidad en el catalogo)
 _CLAVE = {f"{e}:{c}": k for e, c, k in catalogo.conceptos()[["estado", "codigo", "clave"]].itertuples(index=False) if k}
 TOTAL = {n: _CLAVE[catalogo.regla(_REGLA[n])["total"].split("|")[0]] for n in TERMINOS}
+TOTAL["variacion_efectivo"] = "aumento_neto"
 
 
 def lineas_pdf():
@@ -192,14 +210,17 @@ def main():
                              xml_actual=xa, xml_anterior=xb, pagina=q, metodo=METODO[l["coincide"]],
                              ocr=l["ocr"], esp=l["esp"])
 
-        # Lineas ubicadas (las usa el 03d: activo neto del ESF, resultado del ERI)
+        # Lineas ubicadas (las usa el 03d: activo neto del ESF, resultado del ERI; tambien el 03e como linea
+        # comparable). La diferencia de cambio es solo un termino de variacion_efectivo: no sale.
         for k, n in nuevas.items():
+            if k == "dif_cambio":
+                continue
             for col in ("actual", "anterior"):
                 lineas_out.append(dict(rut=r.rut, anio=r.anio, linea=k, columna=col, pdf=n[col],
                                        xml=n[f"xml_{col}"], pagina=n["pagina"], metodo=n["metodo"], ocr=n["ocr"]))
 
         def termino(nombre, col):
-            if nombre in SUB03B:
+            if nombre in SUB03B or nombre == "aumento_neto":     # aumento neto: identidad del 03b, mismo csv
                 f = t.get((nombre, col))
                 if f is None:
                     return None
@@ -210,6 +231,50 @@ def main():
                 return None                      # primer anio: sin columna anterior
             return dict(pdf=n[col], xml=n[f"xml_{col}"], pagina=n["pagina"], metodo=n["metodo"],
                         ocr=n["ocr"], esp=n["esp"])
+
+        def evaluar(nombre, col, terminos, ts, dif, laxa):
+            pdf = [v["pdf"] for v in ts]
+            xml = [v["xml"] for v in ts]
+            xml_ok = all(v is not None for v in xml)
+            fila = dict(rut=r.rut, anio=r.anio, nombre_agf=r.nombre_agf, moneda=r.moneda,
+                        identidad=nombre, columna=col,
+                        dif_pdf=dif(*pdf), cuadra_pdf=laxa(*pdf) <= TOL,
+                        dif_xml=dif(*xml) if xml_ok else None,
+                        cuadra_xml=(laxa(*xml) <= TOL) if xml_ok else None,
+                        terminos_distintos_xml=",".join(
+                            n for n, v in zip(terminos, ts)
+                            if v["xml"] is not None and abs(abs(v["pdf"]) - abs(v["xml"])) > TOL),
+                        pagina_ocr=any(v["ocr"] for v in ts), pagina_espaciada=any(v["esp"] for v in ts),
+                        paginas=",".join(str(p) for p in sorted({int(v["pagina"]) for v in ts})),
+                        pdf=" | ".join(f"{n}={v['pdf']}" for n, v in zip(terminos, ts)),
+                        xml=" | ".join(f"{n}={v['xml']}" for n, v in zip(terminos, ts)))
+            for n, v in zip(terminos, ts):
+                fila[f"metodo_{n}"] = v["metodo"]
+            t_total = ts[terminos.index(TOTAL[nombre])]
+            fila["signo_total_invertido"] = bool(xml_ok and t_total["pdf"] and t_total["xml"]
+                                                 and (t_total["pdf"] > 0) != (t_total["xml"] > 0))
+            fila["clase"] = clasificar(fila, umbral_materialidad(r.moneda))
+            # Si el termino distinto es un total del 03b, el 03b ya lo marco (igual_xml=False):
+            # lo nuevo de esta pasada son las lineas nuevas y los errores "ambos".
+            dist = fila["terminos_distintos_xml"].split(",") if fila["terminos_distintos_xml"] else []
+            fila["ya_en_03b"] = bool(dist) and all(d in SUB03B for d in dist)
+            filas.append(fila)
+
+        # variacion_efectivo: solo la columna actual (la anterior necesitaria el ESF de dos anios atras).
+        # Sin la linea de diferencia de cambio en el PDF vale 0, salvo que el XML la traiga: ahi no se evalua.
+        # Fondo que nace en el anio: el EFE no trae columna anterior (saldo final anterior 0 en PDF y XML) y el
+        # ESF puede traer el balance de inicio; como en efectivo_esf_efe, no aplica (primera corrida: 9 casos con
+        # el efectivo anterior en 0 en el XML y distinto en el PDF, la mayoria 2011-2013).
+        te, ti, tan = termino("efectivo", "actual"), termino("efectivo", "anterior"), termino("aumento_neto", "actual")
+        sfa = termino("saldo_final", "anterior")
+        if te and ti and tan and sfa is not None and (sfa["pdf"] or sfa["xml"]):
+            dc = nuevas.get("dif_cambio")
+            xdc = x.get((r.archivo, "PeriodoActual", LINEAS["dif_cambio"]["codigo"]))
+            if dc is not None or not xdc:
+                tdc = (dict(pdf=dc["actual"], xml=xdc if xdc is not None else 0, pagina=dc["pagina"],
+                            metodo=dc["metodo"], ocr=dc["ocr"], esp=dc["esp"]) if dc is not None else
+                       dict(pdf=0, xml=0, pagina=tan["pagina"], metodo="sin_linea", ocr=False, esp=False))
+                evaluar("variacion_efectivo", "actual", VARIACION, [tan, te, ti, tdc], _var, _var_laxa)
 
         for nombre, cfg in IDENTIDADES.items():
             for col in ("actual", "anterior"):
@@ -222,32 +287,7 @@ def main():
                     continue
                 if any(v is None for v in ts):
                     continue
-                pdf = [v["pdf"] for v in ts]
-                xml = [v["xml"] for v in ts]
-                xml_ok = all(v is not None for v in xml)
-                fila = dict(rut=r.rut, anio=r.anio, nombre_agf=r.nombre_agf, moneda=r.moneda,
-                            identidad=nombre, columna=col,
-                            dif_pdf=cfg["dif"](*pdf), cuadra_pdf=cfg["laxa"](*pdf) <= TOL,
-                            dif_xml=cfg["dif"](*xml) if xml_ok else None,
-                            cuadra_xml=(cfg["laxa"](*xml) <= TOL) if xml_ok else None,
-                            terminos_distintos_xml=",".join(
-                                n for n, v in zip(cfg["terminos"], ts)
-                                if v["xml"] is not None and abs(abs(v["pdf"]) - abs(v["xml"])) > TOL),
-                            pagina_ocr=any(v["ocr"] for v in ts), pagina_espaciada=any(v["esp"] for v in ts),
-                            paginas=",".join(str(p) for p in sorted({int(v["pagina"]) for v in ts})),
-                            pdf=" | ".join(f"{n}={v['pdf']}" for n, v in zip(cfg["terminos"], ts)),
-                            xml=" | ".join(f"{n}={v['xml']}" for n, v in zip(cfg["terminos"], ts)))
-                for n, v in zip(cfg["terminos"], ts):
-                    fila[f"metodo_{n}"] = v["metodo"]
-                t_total = ts[cfg["terminos"].index(TOTAL[nombre])]
-                fila["signo_total_invertido"] = bool(xml_ok and t_total["pdf"] and t_total["xml"]
-                                                     and (t_total["pdf"] > 0) != (t_total["xml"] > 0))
-                fila["clase"] = clasificar(fila, umbral_materialidad(r.moneda))
-                # Si el termino distinto es un total del 03b, el 03b ya lo marco (igual_xml=False):
-                # lo nuevo de esta pasada son las lineas nuevas y los errores "ambos".
-                dist = fila["terminos_distintos_xml"].split(",") if fila["terminos_distintos_xml"] else []
-                fila["ya_en_03b"] = bool(dist) and all(d in SUB03B for d in dist)
-                filas.append(fila)
+                evaluar(nombre, col, cfg["terminos"], ts, cfg["dif"], cfg["laxa"])
 
     df = pd.DataFrame(filas)
     con_03b = len(set(tot) & set(zip(ok["rut"], ok["anio"])))      # fondo-anio con subtotales del 03b

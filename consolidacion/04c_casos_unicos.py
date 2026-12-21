@@ -756,11 +756,16 @@ def senales():
     # 03c: identidad rota; la linea es el termino distinto
     c = pd.read_csv(P / "identidades_no_cuadra.csv", dtype={"rut": str})
     lin = c["terminos_distintos_xml"].fillna("").str.split(",").str[0].replace("", "identidad")
+    # variacion_efectivo con el efectivo de inicio distinto del XML: es la celda del ESF anterior (la misma que
+    # marca efectivo_esf_efe en la columna anterior), no una celda nueva de la columna actual
+    ini = (c["identidad"] == "variacion_efectivo") & (lin == "efectivo_inicio")
+    lin = lin.where(~ini, "efectivo")
+    c["columna"] = c["columna"].where(~ini, "anterior")
     s.append(pd.DataFrame({"fuente": "03c", "rut": c["rut"], "anio_doc": c["anio"],
                            "documento": c["clase"].map(doc_de), "columna": c["columna"],
                            "estado": lin.map(ESTADO).fillna(c["identidad"].map(
                                {"activo_menos_pasivo": "ESF", "ingresos_menos_gastos": "ERI",
-                                "efectivo_esf_efe": "ESF"})),
+                                "efectivo_esf_efe": "ESF", "variacion_efectivo": "EFE"})),
                            "linea": lin, "nivel": lin.map(lambda x: "identidad" if x == "identidad" else nivel(x)),
                            "dif": c["dif_pdf"].where(~c["clase"].str.endswith("_xml"), c["dif_xml"]),
                            "clase": c["clase"].map(clase_de), "forma": c["clase"], "detalle": c["identidad"],
@@ -1023,8 +1028,9 @@ def tipificar(t):
         # continuidad del 03d ("continuidad/total") o del 07: el inicio contra el cierre anterior del ECP
         # ("ECP inicio total (act) = cierre (ant)") y contra el activo neto anterior del ESF
         # ("ECP inicio (act) = ESF activo neto (ant)"): la fusion rompe las dos con la misma dif
-        es_cont = g["linea"].astype(str).str.contains(r"continuidad|inicio.*=\s*(?:cierre|ESF activo neto)",
-                                                      regex=True).all()
+        # variacion_efectivo (03c) tambien: el efectivo del absorbido entra sin flujo y rompe la variacion
+        es_cont = (g["linea"].astype(str).str.contains(r"continuidad|inicio.*=\s*(?:cierre|ESF activo neto)", regex=True)
+                   | ((g["fuente"] == "03c") & (g["detalle"] == "variacion_efectivo"))).all()
         if fz and es_cont:
             tipo = "criterio"
             evid = f"fusion {fz.get('fecha', '')} {fz.get('absorbido', '')}: {fz.get('evidencia', '')}".strip()

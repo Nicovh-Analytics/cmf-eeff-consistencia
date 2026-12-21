@@ -94,7 +94,8 @@ def main():
     m3c = motor_pdf(r3c).merge(r3c[["nombre", "clave_03c"]].rename(columns={"nombre": "identidad"}))
     i3 = pd.read_csv(P / "identidades.csv", dtype={"rut": str}, low_memory=False,
                      usecols=["rut", "anio", "identidad", "columna", "cuadra_pdf", "dif_pdf"])
-    i3 = i3[i3["cuadra_pdf"].notna()].drop_duplicates(["rut", "anio", "identidad", "columna"])
+    i3 = i3[i3["cuadra_pdf"].notna() & i3["identidad"].isin(r3c["clave_03c"])]       # variacion_efectivo no es del catalogo
+    i3 = i3.drop_duplicates(["rut", "anio", "identidad", "columna"])
     i3 = i3.assign(archivo=i3["rut"] + "_" + i3["anio"].astype(str), contexto=i3["columna"].map(CTX))
     c = i3.merge(m3c.drop(columns="identidad"), left_on=["archivo", "contexto", "identidad"],
                  right_on=["archivo", "contexto", "clave_03c"], how="left")
