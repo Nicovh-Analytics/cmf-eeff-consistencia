@@ -353,6 +353,17 @@ def filas_espaciales(pagina):
                 and (f["act"] or f["ant"]) and f["y"] - prev["y"] <= 14):
             prev.update(glosa=prev["glosa"] + " " + glosa, act=f["act"], ant=f["ant"], y=f["y"])
             continue
+        # Glosa de tres lineas con cada columna en una linea distinta ("...antes de distribucion de  5.264.365" /
+        # "beneficios  (6.629.247)", tanda 1 2026-12): la continuacion trae solo las columnas que le faltan a la
+        # fila anterior y se completa ahi. Si alguna columna viene en las dos filas, son dos lineas distintas.
+        if (prev and not sin_montos and RE_CONTINUACION.match(glosa) and f["y"] - prev["y"] <= 14
+                and (prev["act"] is not None or prev["ant"] is not None)
+                and all(prev[c] is None or f[c] is None for c in ("act", "ant"))):
+            prev["glosa"] += " " + glosa
+            for c in ("act", "ant"):
+                if prev[c] is None:
+                    prev[c] = f[c]
+            continue
         unidas.append({"y": f["y"], "glosa": glosa, "act": f["act"], "ant": f["ant"]})
     # Monto del total impreso un poco ARRIBA de su rotulo ("(204.537)" / "Total gastos de operacion"):
     # una fila sin glosa con montos, seguida de cerca por un "Total ..." sin montos -> el monto baja.
@@ -363,6 +374,18 @@ def filas_espaciales(pagina):
                 and not b["act"] and not b["ant"] and b["y"] - a["y"] <= 20):
             b["act"], b["ant"] = a["act"], a["ant"]
             a["act"] = a["ant"] = None
+    # Lo mismo con una sola columna y cualquier rotulo ("(436.007)" 14 pt sobre "Utilidad ... antes de impuesto",
+    # que tiene su actual; tanda 2 2026-12): el monto huerfano baja a la fila siguiente si ahi esa columna esta
+    # vacia y la fila de arriba ya la tiene, asi no puede ser de la de arriba. Solo montos: un guion suelto entre
+    # lineas no baja (en rotulos de dos lineas en mayuscula dejaba el subtotal en 0 en la primera linea).
+    for k in range(1, len(unidas) - 1):
+        z, a, b = unidas[k - 1], unidas[k], unidas[k + 1]
+        cols = [c for c in ("act", "ant") if a[c]]
+        if (not a["glosa"].strip() and cols and b["glosa"].strip() and b["y"] - a["y"] <= 20
+                and all(a[c] is None or a[c] == 0 for c in ("act", "ant") if c not in cols)
+                and all(b[c] is None and z[c] is not None for c in cols)):
+            for c in cols:
+                b[c], a[c] = a[c], None
     out = []
     for f in unidas:
         if f["act"] is None and f["ant"] is None:
