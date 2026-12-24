@@ -1409,3 +1409,55 @@ La precision de v2.6 (97,2% sobre 243) mide otra version del motor; queda como r
 Solo si el quiebre esta en el PDF (o es la identidad del 07): si el PDF es continuo y solo el XML quiebra, la fusion no lo explica y sigue como error del XML (un caso de 2020 revisado asi; el aviso general de fusiones de la administradora lo habia convertido en posible_fusion).
 
 **Efecto.** Errores 1.290 -> 1.271. Materialidad: 32 senales de error pasan a inmateriales (07: 22, 03d: 6, 03c: 4); los errores de 2 o 3 que quedan son de fondos en dolares (umbral 1 MUSD). Errores de continuidad 37 -> 30, del XML 436 -> 424, XML que no cuadra por dentro 50 -> 43, que mueven el activo neto 230 -> 220 (sobre el umbral del tipo 130 -> 128); fondo-anio con error 974 -> 958 (12,9%). Fusion contada en las notas: 3 fondo-anio con evidencia (5 casos), los dos de la muestra entre ellos; la regla de D-CU12 deja 3 mas sin evidencia (2012). El conteo de fondo-anio con una fusion mencionada en sus notas (774) incluye avisos generales de la administradora; solo actua sobre un quiebre de continuidad del PDF.
+
+### D-CU43. Lector: cifra del anterior sobre su glosa, glosa en tres lineas y monto suelto entre dos lineas (2026-12-21)
+
+**Problema.** En la tanda 2, cuatro errores revisados eran lecturas: la columna anterior impresa unos puntos sobre su glosa, una glosa de tres lineas con cada columna en una linea distinta, y un monto sin glosa entre dos lineas que el lector dejaba huerfano.
+
+**Decision.** En `comun/lector_espacial.py`:
+- Continuacion de glosa: una linea que continua la glosa (`RE_CONTINUACION`) a 14 pt o menos de la anterior se une a ella si cada columna tiene monto en a lo mas una de las dos; la columna vacia toma el monto de la otra linea. Si las dos traen las dos columnas, no se unen.
+- Monto suelto: una linea sin glosa con montos distintos de cero baja a la linea siguiente (a 20 pt o menos) si esa linea tiene glosa y no tiene montos en esas columnas, y la de arriba si los tiene. Solo montos distintos de cero: la primera version bajaba tambien los "-" sueltos al primer renglon de un encabezado de dos lineas en mayusculas del EFE y creaba 4 errores de financiamiento falsos (dos fondo-anio de 2019).
+- No se mueve: la cifra en la linea de distribucion sin guion (es un error del PDF) ni una glosa con su propio guion.
+
+**Efecto.** Errores 1.271 -> 1.267 (PDF 657 -> 653): desaparecen los 4 de la tanda 2, ninguno nuevo. Dos casos del mismo fondo con "-" impreso siguen como error del PDF. 7 tests en `tests/test_lectura_180.py`.
+
+### D-CU44. Identidad de la variacion del efectivo entre anios (2026-12-21, 2026-12-22)
+
+**Problema.** Un EFE sin saldo inicial (un fondo de 2025) suma los flujos y llega al saldo final del ESF: el estado cuadra por dentro, pero el aumento neto no es la variacion del efectivo (es un 39% de ella). Ninguna identidad lo veia: `efectivo_esf_efe` compara solo el saldo final.
+
+**Decision.** Nueva identidad en el 03c, columna actual: aumento neto = efectivo del ESF de t - efectivo de inicio (saldo final del ESF de t-1) - diferencia de cambio. La variante laxa prueba los signos del aumento neto y de la diferencia de cambio. El aumento neto se toma como subtotal del 03b. La diferencia de cambio entra como termino (0 si la linea no existe y el XML no la trae) pero no se exporta a `lineas_03c.csv`: el 03e la comparaba entre anios y creaba 18 errores falsos. No se evalua sin columna anterior en el EFE (fondo nuevo: saldo final anterior 0 en PDF y XML). En el 04c, una diferencia en el efectivo de inicio va a la celda del ESF anterior, para no duplicar el caso de `efectivo_esf_efe` de la columna anterior.
+
+**Efecto.** n = 6.550 fondo-anio; cuadra el PDF 98,8%, el XML 99,4%. 13 casos nuevos: diferencia de cambio del XML neteada en el saldo inicial (cuatro fondo-anio), aumento neto del XML y del PDF, y 3 de atribucion dudosa. Errores 1.267 -> 1.283; fondo-anio con error 958 (12,9%). Tests de integracion en `tests/test_variacion_efectivo.py` (los de formula sola no detectaron que la identidad no se evaluaba).
+
+### D-CU45. Materialidad contra la propia partida (2026-12-22)
+
+**Problema.** El umbral de D-CU42 (100 M$ o 1 en otra moneda) mide la diferencia contra el activo neto. Un EFE que no cuadra por un 39% de su aumento neto en un fondo de cientos de millones queda "inmaterial", aunque la diferencia es el 39% del aumento neto. NIA 450 pide considerar el monto y la naturaleza.
+
+**Decision.** El 04f agrega `rel_partida` = |dif| / max(|valor de la linea en el XML|, |dif|), con el valor de la linea en la serie total. Con la linea del XML en 0 (cuenta cruzada: la cifra esta en otra linea) la partida pesa 100%. Sin linea propia (identidades entre estados, ECP por serie) queda sin calcular. Corte provisional `material_partida`: 10%. No reemplaza el umbral: se informa al lado.
+
+**Efecto.** Con base 1.073 de 1.341 errores (con las notas). De 533 bajo el umbral del activo neto, 391 son 10% o mas de su linea: 364 de ellos son montos en la linea equivocada; de las 169 cifras distintas, 35 (21%) pesan 10% o mas.
+
+### D-CU46. Signo de la distribucion de beneficios: sin chequeo nuevo (2026-12-22)
+
+**Problema.** En la tanda 2 aparecio una distribucion en cuotas impresa positiva en el PDF (un fondo, dos anios), corregida en el comparativo del anio siguiente. Se evaluo un chequeo de signo.
+
+**Decision.** No se agrega. En el XML la distribucion nunca es positiva en el total (0 de 2.444); hay 4 positivas por serie en 2015-2016 (lista privada). En el PDF, el 03h ya marca el signo distinto entre columnas o series (`signo_mixto`) y marco los dos casos.
+
+### D-CU47. Evidencia sobre el generador del XML (2026-12-23)
+
+**Problema.** Varios errores del XML se repiten con la misma forma en fondos distintos: no parecen tipeos sino la forma en que se arma el archivo.
+
+**Hallazgos (sin cambio de reglas).**
+- Diferencia de cambio sobre el efectivo neteada en el saldo inicial del EFE y la linea de diferencia de cambio en 0: dos fondos (revisados); se revisa si los otros dos casos del D-CU44 comparten la forma.
+- Comparativo digitado: el activo neto del PeriodoAnterior del XML no cuadra con sus lineas y la CMF lo acepto (un caso revisado).
+- PeriodoAnterior del EFE con montos en un fondo sin anio anterior (saldo inicial del actual 0; saldo final anterior negativo): un caso.
+
+Consistente con H6 (la validacion de la CMF revisa la columna actual). Queda como evidencia para la consulta por transparencia, sin nombrar fondos.
+
+### D-CU48. Precision v2.8: censo mas muestras al azar (2026-12-23)
+
+**Problema.** La precision de v2.7 (60 casos) tenia intervalos anchos por estrato (53-98% en el mas chico) y medía un motor que despues cambio (D-CU42 a D-CU45). Rehacer una muestra completa en cada version no escala.
+
+**Decision.** La precision se estima por estrato (mecanismo x riesgo de lectura: OCR o ECP): los errores con veredicto exacto vigente (censo: muestras y revisiones anteriores cuyo caso sigue con la misma celda y diferencia) cuentan con su veredicto; los demas, con la precision de la muestra al azar del estrato. Las muestras al azar se juntan por estrato (sacar en dos pasos sin reponer equivale a una sola muestra). IC: Agresti-Coull con correccion por poblacion finita sobre la parte estimada; se informa aparte la cifra solo a ciegas (Wilson). Tres tandas al azar sobre el motor de hoy (tres tandas), mas los 57 de v2.7 que siguen existiendo. "Otro" cuenta como deteccion solo si la nota dice que el documento no se puede determinar. Se emparejan veredictos por clave (rut, anio, columna, estado, linea, |dif| +-1), no por caso_id, que el 04c renumera.
+
+**Efecto.** 152 al azar a ciegas: confirmado 142 (93,4%; IC 88-96%), deteccion 148 (97,4%; 93-99%), atribucion 120 de 126 (95,2%). Estimado sobre los 1.283 errores (446 con veredicto): 91,6% (86-97%) y 97,3% (93-99%). El estrato mas debil es el PDF y el XML difieren (38 de 44; estimado 87,2%, 78-97%), el 58% de los errores. Los 6 fallos de atribucion son todos del 03h (formato contra el modelo CMF; 4 de comision de administracion): el tipo marca al PDF cuando la cifra que no calza con el modelo esta en el XML. Falsos positivos conocidos: 11 (4 lectura, 7 otro). Supuesto: el censo previo no se revisa de nuevo; por eso se publica tambien la cifra solo a ciegas.

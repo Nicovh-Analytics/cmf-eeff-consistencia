@@ -1,6 +1,15 @@
 # Cambios por versión
 
-Historial de las versiones del proyecto para fondos mutuos. Las cifras vigentes están en el [README](../README.md#en-cifras-v27-fondos-mutuos); las de cada versión, en su tag (`v1-fm` a `v2.6-fm`).
+Historial de las versiones del proyecto para fondos mutuos. Las cifras vigentes están en el [README](../README.md#en-cifras-v28-fondos-mutuos); las de cada versión, en su tag (`v1-fm` a `v2.7-fm`).
+
+## Qué cambió en v2.8: precisión con 152 casos y tres chequeos nuevos
+
+- **Materialidad en todas las etapas.** La continuidad del XML (07) y las celdas del ECP (03d) no aplicaban el umbral; 32 señales pasan a inmateriales. Una fusión contada en cualquier nota del informe (con un verbo de hecho y el año) explica el quiebre de continuidad del PDF.
+- **Lector.** La cifra del año anterior impresa sobre su glosa, una glosa de tres líneas con cada columna en una línea distinta y un monto suelto entre dos líneas se asignan a su glosa: 4 lecturas que se contaban como error desaparecen, sin errores nuevos.
+- **Variación del efectivo** (identidad nueva del 03c): el aumento neto del EFE contra el efectivo del balance de hoy y del anterior. 13 casos nuevos.
+- **Materialidad por naturaleza:** cada error medido también contra su propia línea (`rel_partida`). De 533 errores bajo el umbral del activo neto, 391 pesan el 10% o más de su línea.
+- **Precisión** con 152 errores al azar, a ciegas, en cuatro muestras: 93% con el documento identificado (IC 88–96%), 97% diferencias reales (93–99%); sobre todos los errores, 92% (86–97%).
+- **Resultado:** 1.283 errores en 958 de 7.418 fondo-año legibles (12,9%); con error o hallazgo, 26,2%.
 
 ## Qué cambió en v2.7: el universo completo y la lectura diagnosticada
 
