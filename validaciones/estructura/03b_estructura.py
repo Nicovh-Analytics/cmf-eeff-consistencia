@@ -27,6 +27,8 @@ Lee:      data/procesado/cruce_resumen.csv, encabezados.csv, cuentas.csv
           data/coords_pdf/...                  (03a_coordenadas.py, 03a_ocr.py)
 Escribe:  data/procesado/estructura_efe.csv          1 fila por fondo-anio-subtotal-columna
           data/procesado/renglones_pdf.csv           renglones del lector ya emparejados (03f; rotulos en el 04c)
+                                                     (actual_leido / anterior_leido: lo impreso antes de corregir
+                                                     montos corridos; lo mide herramientas/medir_corridos.py)
           data/procesado/estructura_efe_no_suma.csv  los que no suman, clasificados
 """
 
@@ -431,7 +433,8 @@ def main():
         # renglones con la pagina OCR / espaciada: el 03c y los hechos del PDF no vuelven a leer el PDF
         for est, rs in renglones.items():
             renglones_out += [dict(rut=r.rut, anio=r.anio, estado=est, pagina=q["pagina"], glosa=q["glosa"],
-                                   actual=q["actual"], anterior=q["anterior"], codigo=q.get("codigo"),
+                                   actual=q["actual"], anterior=q["anterior"], actual_leido=q.get("actual_leido"),
+                                   anterior_leido=q.get("anterior_leido"), codigo=q.get("codigo"),
                                    coincide=q.get("coincide"), metodo=q["metodo"], rotulo=q.get("rotulo"),
                                    glosa_de=q.get("glosa_de"), monto_de=q.get("monto_de"), monto_de_vecino=q.get("monto_de_vecino"), codigo_plantilla=q.get("codigo_plantilla"),
                                    formato=q.get("formato"), pagina_repetida=q.get("pagina_repetida"), ocr=q["pagina"] in ocr,
