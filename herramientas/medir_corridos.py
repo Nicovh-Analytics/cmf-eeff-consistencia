@@ -14,6 +14,8 @@ clasifica por lo que tenia impreso junto a su glosa antes de la correccion (actu
                   muestre que es un corrimiento de lectura de toda la columna.
 
 guion + cifra_propia es la cota superior de errores del PDF que el XML puede estar escondiendo.
+Medido en el 184: 39 renglones en 20 fondo-anio. Desde el 185 la correccion no reemplaza nada impreso,
+asi que guion y cifra_propia deben dar 0: la herramienta queda como control.
 
 Uso:  PYTHONPATH=. python herramientas/medir_corridos.py
 -> data/procesado/medicion_corridos.csv (un renglon corregido por fila; con rut, no se versiona)

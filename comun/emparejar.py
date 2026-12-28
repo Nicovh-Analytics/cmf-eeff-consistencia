@@ -8,10 +8,11 @@ similitud en la ficha). Por estado:
   1. Codigo por GLOSA de cada renglon (con y sin las lineas previas sin montos):
      a. glosario.csv (redacciones conocidas, con exclusiones) -> puntaje 1.0
      b. si no, similitud con el nombre de la cuenta (como la ficha) >= MIN_GLOSA
-  2. MONTOS CORRIDOS: renglones seguidos cuyos montos no calzan con la cuenta de su
-     glosa pero si con los del renglon de abajo (o de arriba) se corrigen (metodo
-     "corrido"), solo si la linea que sobra con montos no es una cuenta (sin glosa,
-     encabezado "...:" o sin codigo) y los montos son materiales.
+  2. MONTOS CORRIDOS: renglones seguidos sin montos impresos cuya cuenta calza con los
+     montos del renglon de abajo (o de arriba) los toman (metodo "corrido"), solo si la
+     linea que sobra con montos no es una cuenta (sin glosa, encabezado "...:" o sin
+     codigo) y los montos son materiales. Una glosa con su propia cifra o su "-" no se
+     corrige: el XML no reemplaza nada impreso.
   3. Asignacion uno a uno: glosa (mayor puntaje; a igualdad el que calza en valor),
      luego valor solo para lo que quedo sin par. Un renglon = una cuenta.
 
@@ -201,7 +202,11 @@ def _corregir_corridos(rs, cod_glosa, xml):
             no_cuenta = cede and (not rs[borde]["glosa"] or rs[borde]["glosa"].rstrip().endswith(":")
                                   or cod_glosa[borde] is None)
             material = any(max(abs(v or 0) for v in vals[m + paso]) >= MIN_CORRIDO for m in racha)
-            if no_cuenta and material:
+            # El XML no reemplaza nada impreso: solo llena glosas sin montos. Si una linea de la racha trae
+            # su propia cifra o su "-", el corrimiento es del documento (un lector humano asigna mal la
+            # cifra): queda como diferencia con el XML, no como lectura (medido en el 184: 39 renglones).
+            vacia = all(v is None for m in racha for v in vals[m])
+            if no_cuenta and material and vacia:
                 # Una glosa sin montos y sus montos en una linea sin texto al lado: no es un
                 # corrimiento, es el monto de esa glosa ("monto_sin_glosa").
                 suelto = len(racha) == 1 and not any(v is not None for v in vals[i]) and not rs[borde]["glosa"]
