@@ -192,7 +192,7 @@ def lado_de(c):
     gp = ((c["voto_identidad"] == "PDF") | (c["voto_pdf_vecino"] & ~cero) | (vn == "PDF") | (vr == "PDF")
           | (ve == "PDF") | (vs == "PDF")).groupby(k).transform("any")
     # el PDF vecino con la cuenta a vacia es un testigo debil: vota solo en su par de cuentas (componente), no
-    # arrastra a otro cruce de la misma celda que no comparte cuentas con el (8941 2013, revision del 186)
+    # arrastra a otro cruce de la misma celda que no comparte cuentas con el (D-CU50)
     kc = k + [componente(c)]
     gc = (c["voto_pdf_vecino"] & cero).groupby(kc).transform("any")
     gs = c["persistente"].groupby(k).transform("any")
