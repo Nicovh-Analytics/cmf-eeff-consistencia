@@ -88,6 +88,16 @@ def verdad(s):
     return s.astype(str).str.strip().str.lower().isin(["true", "1", "si", "sí", "1.0"])
 
 
+def nuevos_sin_estados(previo, nuevo):
+    """Fondo-anio sin estados que no estaban en la lista anterior. El 03p (rescate por OCR) corre antes que el
+    03f y usa la lista de la corrida anterior: un fondo-anio nuevo en la lista queda sin rescate hasta la
+    proxima corrida (A.3)."""
+    if previo is None:
+        return set(zip(nuevo["rut"], nuevo["anio"].astype(int))) if len(nuevo) else set()
+    antes = set(zip(previo["rut"].astype(str), previo["anio"].astype(int)))
+    return {k for k in zip(nuevo["rut"].astype(str), nuevo["anio"].astype(int)) if k not in antes}
+
+
 def sin_estados(l):
     """Fondo-anio con PDF y ningun estado ubicado por el 03b, el 03c ni el 03d."""
     est = pd.read_csv(P / "estructura_efe.csv", dtype={"rut": str}, usecols=["rut", "anio", "ubicado", "pagina_ocr"])
@@ -150,11 +160,17 @@ def main():
     print(f"\nsalida: {P / 'documento_periodo.csv'}")
 
     se = sin_estados(l)
-    se.to_csv(P / "pdf_sin_estados.csv", index=False, encoding="utf-8-sig")
+    ruta_se = P / "pdf_sin_estados.csv"
+    previo = pd.read_csv(ruta_se, dtype={"rut": str}, usecols=["rut", "anio"]) if ruta_se.exists() else None
+    nuevos = nuevos_sin_estados(previo, se)
+    se.to_csv(ruta_se, index=False, encoding="utf-8-sig")
     print(f"\nPDF sin ningun estado ubicado (03b, 03c, 03d): {len(se)}  (con OCR: {int(se['ocr'].fillna(False).sum())})")
     if len(se):
         print(se.sort_values(["anio", "rut"]).to_string(index=False))
     print(f"salida: {P / 'pdf_sin_estados.csv'}")
+    if nuevos:
+        print(f"\nAVISO: {len(nuevos)} fondo-anio sin estados que no estaban en la lista anterior; el 03p (rescate "
+              f"por OCR) corrio con la anterior. Correr: python run.py --desde 03p")
     return 0
 
 

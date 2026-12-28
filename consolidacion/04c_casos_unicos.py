@@ -240,7 +240,7 @@ def ecp_documento(s, arch, v):
       XML no cuadra, PDF si -> error XML       XML cuadra, PDF no -> error PDF
       ambos cuadran y el neto del PDF = el del XML -> desglose (aportes/rescates compensados)
       resto -> sigue PDF/XML"""
-    ch = pd.read_csv(P / "ecp_chequeos.csv", dtype={"rut": str})
+    ch = pd.read_csv(P / "ecp_chequeos.csv", dtype={"rut": str, "detalle": str})
     cont = ch[ch["chequeo"] == "continuidad"]
     cont_de = {k: g for k, g in cont.groupby(["rut", "anio", "columna"])}
     ch = ch[ch["chequeo"].isin(["transacciones", "evolucion"])]
@@ -353,6 +353,7 @@ def senales_rotulos():
     otra cuenta, montos impresos una linea corridos y estado impreso dos veces."""
     ruta = P / "renglones_pdf.csv"
     if not ruta.exists():
+        print("(sin renglones_pdf.csv: correr el 03b)")
         return pd.DataFrame(columns=COLS)
     r = pd.read_csv(ruta, dtype={"rut": str, "rotulo": str}, low_memory=False,
                     usecols=["rut", "anio", "pagina", "estado", "rotulo"])
@@ -649,6 +650,7 @@ def senales_sin_estados():
     no abre o con error de lectura no cuentan (eso es del inventario)."""
     ruta = P / "pdf_sin_estados.csv"
     if not ruta.exists():
+        print("(sin pdf_sin_estados.csv: correr el 03f)")
         return pd.DataFrame(columns=COLS)
     d = pd.read_csv(ruta, dtype={"rut": str})
     d = d[pd.to_numeric(d["pdf_paginas"], errors="coerce").fillna(0) >= 1]
@@ -730,6 +732,8 @@ def senales():
     # cifra real; con un solo digito distinto (o la misma cifra impresa en t y en el comparativo de t+1)
     # en una pagina de texto, la escribio el emisor: la lectura de texto no cambia un digito.
     ruta_loc = P / "localizacion.csv"
+    if not ruta_loc.exists():
+        print("(sin localizacion.csv: correr el 03g; los subtotales con un digito distinto no se descartan)")
     if ruta_loc.exists():
         lz = pd.read_csv(ruta_loc, dtype={"rut": str})
         lz = lz[(lz["localizacion"] == "error_subtotal") & (lz["un_digito"] | lz["repite_t1"])]
@@ -828,6 +832,8 @@ def senales():
                            "grupo": ("04b:" + x["caso_id"].astype("Int64").astype(str)).where(x["caso_id"].notna())}))
     # 07: identidad rota dentro del XML
     ruta = P / "identidades_xml.csv"
+    if not ruta.exists():
+        print("(sin identidades_xml.csv: correr el 07)")
     if ruta.exists():
         ix = pd.read_csv(ruta, dtype={"rut": str})
         ix = ix[ix["falla_grande"] == True]
@@ -843,6 +849,8 @@ def senales():
                                "forma": "identidad_xml", "detalle": "", "pagina": pd.NA}))
     # 03f: documento que no corresponde al fondo-anio
     ruta = P / "documento_periodo.csv"
+    if not ruta.exists():
+        print("(sin documento_periodo.csv: correr el 03f)")
     if ruta.exists():
         dp = pd.read_csv(ruta, dtype={"rut": str})
         dp = dp[dp["tipo"].isin(DOCUMENTO)]
