@@ -235,3 +235,19 @@ def test_referencia_con_digitos_separados():
                                        ("2.000", 400, 430, 120)]}
     assert m.ref_de_linea(pag, 184430) == [10]
     assert m.ref_de_linea(pag, 2000) == [6, 8]
+
+
+def test_pdf_vecino_cero_no_arrastra_otro_cruce_de_la_celda():
+    # misma celda, dos cruces sin cuentas en comun: el voto debil de uno no mueve al otro (persistente)
+    c = pd.DataFrame([_fila(codigo="ActivosVR", monto_de="ActivosGarantia", persistente=True),
+                      _fila(codigo="PasivosVR", monto_de="OtrosDocumentos", voto_pdf_vecino=True)])
+    v = m.lado_de(c)
+    assert v["lado"].tolist() == ["persistente", "PDF"]
+    assert v["testigos"].tolist() == ["", "PDF:pdf_vecino_cero"]
+
+
+def test_pdf_vecino_cero_vale_en_su_par():
+    # intercambio (a <-> b): las dos filas comparten cuentas y el voto debil vale para ambas
+    c = pd.DataFrame([_fila(codigo="A", monto_de="B", persistente=True),
+                      _fila(codigo="B", monto_de="A", voto_pdf_vecino=True)])
+    assert m.lado_de(c)["lado"].tolist() == ["PDF", "PDF"]

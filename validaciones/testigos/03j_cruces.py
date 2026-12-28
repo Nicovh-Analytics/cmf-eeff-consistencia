@@ -191,15 +191,40 @@ def lado_de(c):
     gn = ((vn == "XML") | (vr == "XML") | (vc == "XML") | (ve == "XML")).groupby(k).transform("any")
     gp = ((c["voto_identidad"] == "PDF") | (c["voto_pdf_vecino"] & ~cero) | (vn == "PDF") | (vr == "PDF")
           | (ve == "PDF") | (vs == "PDF")).groupby(k).transform("any")
-    gc = (c["voto_pdf_vecino"] & cero).groupby(k).transform("any")
+    # el PDF vecino con la cuenta a vacia es un testigo debil: vota solo en su par de cuentas (componente), no
+    # arrastra a otro cruce de la misma celda que no comparte cuentas con el (8941 2013, revision del 186)
+    kc = k + [componente(c)]
+    gc = (c["voto_pdf_vecino"] & cero).groupby(kc).transform("any")
     gs = c["persistente"].groupby(k).transform("any")
     # el PDF vecino con la cuenta a vacia (como el XML de t) frente a la nota de t, que trae la cifra en a: el PDF de
     # t es coherente consigo mismo (cara y nota) y el vecino la presenta en otra cuenta (reclasificacion entre anios);
     # el XML de t es el que no sigue a su PDF
     c["lado"] = ["contradictorio" if a and (b or (z and not n)) else "XML" if a else "PDF" if b or z
                  else "persistente" if s else "sin_testigo" for a, n, b, z, s in zip(gx, gn, gp, gc, gs)]
-    c["testigos"] = testigos(c, k, vn, cero, vr, vc, ve, vs)
+    c["testigos"] = testigos(c, k, vn, cero, vr, vc, ve, vs, kc=kc)
     return c
+
+
+def componente(c):
+    """Grupo de cada cruce dentro de su celda: los cruces que comparten una cuenta (a o b) van juntos; sin las
+    columnas de cuentas, la celda entera es un solo grupo."""
+    if "codigo" not in c or "monto_de" not in c:
+        return pd.Series(0, index=c.index)
+    padre = {}
+
+    def raiz(x):
+        while padre.setdefault(x, x) != x:
+            padre[x] = padre[padre[x]]
+            x = padre[x]
+        return x
+
+    celda = list(zip(c["rut"], c["anio"], c["estado"], c["columna"]))
+    for kk, a, b in zip(celda, c["codigo"], c["monto_de"]):
+        ra, rb = raiz((kk, a)), raiz((kk, b))
+        if ra != rb:
+            padre[rb] = ra
+    ids = {}
+    return pd.Series([ids.setdefault(raiz((kk, a)), len(ids)) for kk, a in zip(celda, c["codigo"])], index=c.index)
 
 
 def pdf_vecino_cero(c):
@@ -209,7 +234,7 @@ def pdf_vecino_cero(c):
     return c["voto_pdf_vecino"].astype(bool) & (xa.fillna(0).abs() <= TOL)
 
 
-def testigos(c, k, vn, cero=None, vr=None, vc=None, ve=None, vs=None):
+def testigos(c, k, vn, cero=None, vr=None, vc=None, ve=None, vs=None, kc=None):
     """Que testigos votan en la celda, por lado: "XML:identidad+nota PDF:pdf_vecino" (para revisar y para
     separar las celdas que dependen de un solo testigo)."""
     cero = pd.Series(False, index=c.index) if cero is None else cero
@@ -226,6 +251,8 @@ def testigos(c, k, vn, cero=None, vr=None, vc=None, ve=None, vs=None):
                       "PDF:signo": vs == "PDF"},
                      index=c.index)
     t = t.groupby(k).transform("any")
+    if kc is not None:                                  # el testigo debil, por componente (como en lado_de)
+        t["PDF:pdf_vecino_cero"] = (pv & cero).groupby(kc).transform("any")
     out = []
     for fila in t.itertuples(index=False):
         lados = {}
