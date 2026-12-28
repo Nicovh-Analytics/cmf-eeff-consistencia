@@ -226,6 +226,114 @@ def _franjas(nums, ancho, notas_x=()):
     return franjas
 
 
+# Montos desfasados en vertical de sus glosas (D-CU49, 185-186): columna entera unos pt arriba o abajo
+# (texto: 6 pt arriba; OCR: 3-9 pt abajo). La asignacion por cercania pega cada monto a la glosa vecina.
+DESFASE_CLUSTER = 5.0      # montos de un mismo renglon (actual y anterior; en OCR difieren hasta 4 pt)
+DESFASE_TRAMO = 30.0       # distancia maxima entre renglones de montos de un mismo tramo
+DESFASE_SPREAD = 6.0       # el desfase de un tramo es parejo: diferencia maxima entre renglones
+ALINEADO_EXACTO = 1.0      # monto en la linea de otra glosa (texto: 0 pt; el OCR mueve 1-2 pt): tramo no desfasado
+GUION_OCR = {"=", "==", "=-", "-=", ">", "~", "—", "–", "_", "--"}   # el OCR lee el guion de un monto asi
+RE_CONTINUA_GLOSA = re.compile(r"^([a-záéíóúñ]|\((?![A-ZÁÉÍÓÚÑ]))")
+RE_REF_NOTA = re.compile(r"^\d{1,2}(\s*\([a-z]\))?$")
+RE_LETRAS = re.compile(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{2,}")
+
+
+def _es_titulo(texto):
+    """Titulo de seccion, sin montos: "Flujos ... de la operacion:", "PASIVOS"."""
+    t = texto.strip()
+    return t.endswith(":") or (t.upper() == t and len(t.split()) <= 3)
+
+
+def _asignar_en_orden(filas, piezas):
+    """Montos de un tramo con un desfase vertical parejo -> a sus glosas en orden (como los lee una persona).
+
+    Bloques de glosa: filas con letras, con su continuacion (minuscula o "(" a <= 14 pt); las referencias a
+    nota sueltas ("14(a)") y la basura del OCR no cuentan. Renglones de montos: piezas a <= DESFASE_CLUSTER pt.
+    Un tramo son renglones de montos seguidos (<= DESFASE_TRAMO pt); si tiene tantos renglones como bloques de
+    glosa (sin titulos) en su altura, se emparejan en orden siempre que el desfase de cada par este en el
+    mismo sentido, sea parejo (<= DESFASE_SPREAD pt entre pares) y no pase de TOL_FILA. Un renglon a <= 2 pt
+    de una linea de su bloque cuenta como alineado (desfase 0); uno a <= ALINEADO_EXACTO pt de OTRO bloque descarta el
+    tramo (regresion del 186: paginas alineadas con un titulo sin ":" se corrian un renglon). Se
+    necesitan al menos dos renglones desfasados: un monto suelto no se mueve. Si el tramo completo no cuadra, se prueba
+    cada sub-tramo entre renglones alineados. No usa el XML. Devuelve los indices de piezas asignadas."""
+    bloques = []
+    for f in sorted(filas, key=lambda f: f["y"]):
+        texto = " ".join(w[0] for w in sorted(f["pal"], key=lambda w: w[1]))
+        ys = [w[3] for w in f["pal"]]
+        if not RE_LETRAS.search(texto) or RE_REF_NOTA.match(texto.strip()):
+            continue
+        if bloques and RE_CONTINUA_GLOSA.match(texto) and min(ys) - bloques[-1]["y1"] <= 14:
+            b = bloques[-1]
+            b["y1"], b["ys"] = max(b["y1"], max(ys)), b["ys"] + ys
+            continue
+        bloques.append({"fila": f, "texto": texto, "y0": min(ys), "y1": max(ys), "ys": ys})
+    idx = sorted((i for i, p in enumerate(piezas) if p["col"] in ("act", "ant")), key=lambda i: piezas[i]["y"])
+    grupos = []
+    for i in idx:
+        g = grupos[-1] if grupos else None
+        if g and piezas[i]["y"] - piezas[g[0]]["y"] <= DESFASE_CLUSTER and all(piezas[j]["col"] != piezas[i]["col"] for j in g):
+            g.append(i)
+        else:
+            grupos.append([i])
+    if len(grupos) < 2 or len(bloques) < 2:
+        return set()
+    ymed = lambda g: sum(piezas[i]["y"] for i in g) / len(g)
+
+    def alineado(g, b, tol=2.0):
+        return any(abs(piezas[i]["y"] - t) <= tol for i in g for t in b["ys"])
+
+    def desfase(g, b):
+        y = ymed(g)
+        if alineado(g, b) or b["y0"] <= y <= b["y1"]:
+            return 0.0
+        return y - b["y1"] if y > b["y1"] else y - b["y0"]
+
+    def probar(tramo, excluir=()):
+        lo, hi = ymed(tramo[0]) - TOL_FILA, ymed(tramo[-1]) + TOL_FILA
+        gl = [b for b in bloques if b["y1"] >= lo and b["y0"] <= hi and not _es_titulo(b["texto"])
+              and not any(b is e for e in excluir)]
+        if len(gl) != len(tramo):
+            return None
+        # un renglon de montos en la misma linea que una glosa es de esa glosa: si el orden lo manda a otra,
+        # el tramo no esta desfasado (pagina alineada con un titulo sin ":" que descuadra el conteo)
+        if any(alineado(g, o, ALINEADO_EXACTO) and o is not b for g, b in zip(tramo, gl) for o in bloques):
+            return None
+        d = [desfase(g, b) for g, b in zip(tramo, gl)]
+        nz = [x for x in d if x]
+        # un desfase de columna mueve al menos dos renglones; un monto suelto (p. ej. su glosa no salio en
+        # el OCR) no se manda a la glosa de al lado
+        if len(nz) < 2 or max(abs(x) for x in d) > TOL_FILA or not (all(x >= 0 for x in d) or all(x <= 0 for x in d)):
+            return None
+        if max(nz) - min(nz) > DESFASE_SPREAD:
+            return None
+        return list(zip(tramo, gl))
+
+    usadas, tramo = set(), []
+    for g in grupos + [None]:
+        if g is not None and (not tramo or ymed(g) - ymed(tramo[-1]) <= DESFASE_TRAMO):
+            tramo.append(g)
+            continue
+        if len(tramo) >= 2:
+            pares = probar(tramo)
+            if pares is None:                 # sub-tramos entre renglones alineados con algun bloque
+                anclados = {id(b) for b in bloques for h in tramo if alineado(h, b)}
+                libres, pares = [], []
+                for h in tramo + [None]:
+                    if h is not None and not any(alineado(h, b) for b in bloques):
+                        libres.append(h)
+                        continue
+                    if len(libres) >= 2:
+                        pares += probar(libres, [b for b in bloques if id(b) in anclados]) or []
+                    libres = []
+            for g2, b in pares:
+                for i in g2:
+                    if b["fila"][piezas[i]["col"]] is None:
+                        b["fila"][piezas[i]["col"]] = piezas[i]["v"]
+                        usadas.add(i)
+        tramo = [g] if g is not None else []
+    return usadas
+
+
 def filas_espaciales(pagina):
     """Lineas (glosa, actual, anterior, texto) de una pagina con coordenadas,
     mas la lista de montos con formato irregular. Columnas por posicion:
@@ -272,6 +380,14 @@ def filas_espaciales(pagina):
                 f_act, f_ant = franjas[-3], franjas[-2]      # la columna de apertura queda fuera
                 break
 
+    # OCR: el guion de un monto leido como "=" o ">" en la franja de una columna -> "-" (D-CU49)
+    if pagina.get("origen") == "ocr":
+        guiones = [w for w in textos if w[0] in GUION_OCR
+                   and min(abs(w[2] - f_act), abs(w[2] - f_ant) if f_ant else 1e9) <= TOL_FRANJA]
+        if guiones:
+            textos = [w for w in textos if not any(w is g for g in guiones)]
+            nums = nums + [["-"] + list(g[1:]) for g in guiones]
+
     # Filas de glosa: palabras de texto agrupadas por altura
     filas = []
     for w in sorted(textos, key=lambda w: (w[3], w[1])):
@@ -317,6 +433,8 @@ def filas_espaciales(pagina):
     # Asignacion greedy: primero lo que esta en la misma linea (<=2 pt); luego,
     # por cercania, preferiendo filas que ya tienen montos (glosa partida con
     # los valores entre dos lineas de texto).
+    en_orden = _asignar_en_orden(filas, piezas)
+    piezas = [pz for i, pz in enumerate(piezas) if i not in en_orden]
     pendientes = []
     for pz in piezas:
         cerca_ = [f for f in filas if abs(f["y"] - pz["y"]) <= 2 and f[pz["col"]] is None]
