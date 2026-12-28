@@ -1,5 +1,7 @@
 # Auditoría automatizada de estados financieros de fondos mutuos (CMF Chile)
 
+[![tests](https://github.com/Nicovh-Analytics/cmf-eeff-consistencia/actions/workflows/tests.yml/badge.svg?branch=v2-motor)](https://github.com/Nicovh-Analytics/cmf-eeff-consistencia/actions/workflows/tests.yml)
+
 ¿El estado financiero auditado que lee el público es un espejo fiel de lo que la administradora reporta al regulador?
 
 Este proyecto descarga los estados financieros anuales de los fondos mutuos chilenos publicados por la CMF (2011–2025), de los fondos vigentes y de los que ya no existen, y los audita en forma automática, con los mismos criterios que usaría un auditor: cuadraturas, consistencia entre documentos y continuidad entre períodos.
@@ -74,8 +76,8 @@ Diez PDF de 2021 tampoco se podían bajar desde la CMF ("acción no permitida");
 | | |
 |---|---|
 | notas separadas por número | 7.138 fondo-año (96,1%); los PDF escaneados, por OCR |
-| líneas del ESF y del ERI que citan su nota | 48.888 de 122.195 (40%); 269 líneas en 139 fondo-año remiten a la nota de otra cuenta |
-| líneas que dejan de citar su nota (NIC 1.113) | 946 líneas en 701 fondo-año: la cuenta cita su nota otro año y este no, el XML tampoco, y la nota está en el PDF. Presentación menor: no entra en el "con error o hallazgo" |
+| líneas del ESF y del ERI que citan su nota | 48.875 de 122.187 (40%); 269 líneas en 139 fondo-año remiten a la nota de otra cuenta |
+| líneas que dejan de citar su nota (NIC 1.113) | 945 líneas en 700 fondo-año: la cuenta cita su nota otro año y este no, el XML tampoco, y la nota está en el PDF. Presentación menor: no entra en el "con error o hallazgo" |
 | tabla TIR de compra / mercado de la Circular 1990 | en 304 de 979 fondo-año tipo 1 (346 tablas): 40 errores de la nota (29 con una columna de mercado que no corresponde, 8 invertidas entre un año y el siguiente, 3 mal restadas), 9 desviaciones sobre el 0,1% sin ajustar, 5 que suman las brechas en valor absoluto |
 | nota de cuotas en circulación | 18 donde valor cuota × cuotas no da el monto impreso (error de la nota); 102 donde una serie de la nota no da el cierre del ECP |
 | información estadística (fila de diciembre) | cuadra con el ESF en 6.118 de 6.266 legibles; donde total activo y activo neto se distinguen, la columna "Total de activos" es el total activo en el 95% y el activo neto en el 5% |
@@ -83,7 +85,7 @@ Diez PDF de 2021 tampoco se podían bajar desde la CMF ("acción no permitida");
 
 La **gravedad** separa primero lo que mueve el activo neto, que es lo que el partícipe lee como el valor de su cuota, de los errores de clasificación, que no lo mueven. Una cartera puesta en la cuenta equivocada siempre supera el 0,6% del activo neto: su tamaño es un dato, no una consecuencia. El impacto mide cada error contra el activo neto del fondo (el mayor de las dos columnas del año) y el umbral de su tipo de fondo, tomado de la Nota 1 de los estados financieros (el resto usa 0,50%). Los umbrales son los de la industria local para errores de valor cuota, más estrictos que la referencia europea (CSSF 24/856: 0,20 / 0,50 / 1%). Nuestros errores son de lo informado, no del cálculo diario del valor cuota: un error sobre el umbral significa que el estado financiero informa mal una cifra en una magnitud que un auditor consideraría material, no que el valor cuota con que operaron los partícipes estuviera mal.
 
-Un **error** es una cifra que no cuadra con su propio documento, que difiere entre documentos cuando uno de ellos es demostrablemente el malo, o un monto impreso en la línea de otra cuenta. Por administradora, la tasa de celdas con error (parte 1) es 3,47%: comparando el intervalo de confianza de cada una con esa tasa, 10 están por debajo (0,34–2,48%), 6 por encima (4,50–10,89%), 3 no se distinguen y 11 tienen pocas celdas para decirlo. No se publican resultados por fondo ni por administradora (ver *Uso responsable*). Las cifras salen de `consolidacion/05_resumen.py` y `herramientas/inventario.py`; el contraste de los hallazgos con NIC 1, NIC 7 y NIIF 9 está en [`docs/contraste_ifrs.md`](docs/contraste_ifrs.md). Las cifras de cada versión anterior quedan en su tag (`v1-fm` a `v2.7-fm`); qué cambió en cada una, en [`docs/CAMBIOS.md`](docs/CAMBIOS.md).
+Un **error** es una cifra que no cuadra con su propio documento, que difiere entre documentos cuando uno de ellos es demostrablemente el malo, o un monto impreso en la línea de otra cuenta. Por administradora, la tasa de celdas con error (parte 1) es 3,48%: comparando el intervalo de confianza de cada una con esa tasa, 10 están por debajo (0,34–2,48%), 6 por encima (4,65–10,89%), 3 no se distinguen y 11 tienen pocas celdas para decirlo. No se publican resultados por fondo ni por administradora (ver *Uso responsable*). Las cifras salen de `consolidacion/05_resumen.py` y `herramientas/inventario.py`; el contraste de los hallazgos con NIC 1, NIC 7 y NIIF 9 está en [`docs/contraste_ifrs.md`](docs/contraste_ifrs.md). Las cifras de cada versión anterior quedan en su tag (`v1-fm` a `v2.7-fm`); qué cambió en cada una, en [`docs/CAMBIOS.md`](docs/CAMBIOS.md).
 
 ## Cómo funciona
 
@@ -174,6 +176,8 @@ Con eso, el ruido de lectura cayó a la mitad y la ubicación de subtotales subi
 Los resultados son **observaciones técnicas sobre documentos públicos**, no imputaciones. Este repositorio no publica nombres de administradoras ni de fondos asociados a observaciones: en la documentación, las administradoras aparecen como "AGF A", "AGF B"… y los fondos como "F01", "F02"…, con claves que se mantienen fuera del repositorio. Los casos conocidos que usa la validación automática tampoco se versionan. Ningún caso se discute sin verificación manual contra el documento original.
 
 ## Cómo correrlo
+
+Requiere Python 3.12 o más (pandas 3). Los tests corren en GitHub Actions con 3.12 y 3.13.
 
 ```bash
 python -m venv .venv && source .venv/Scripts/activate     # Windows/Git Bash; en Linux: .venv/bin/activate
