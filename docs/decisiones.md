@@ -1423,7 +1423,7 @@ Solo si el quiebre esta en el PDF (o es la identidad del 07): si el PDF es conti
 
 ### D-CU44. Identidad de la variacion del efectivo entre anios (2026-12-21, 2026-12-22)
 
-**Problema.** Un EFE sin saldo inicial (un fondo de 2025) suma los flujos y llega al saldo final del ESF: el estado cuadra por dentro, pero el aumento neto no es la variacion del efectivo (es un 39% de ella). Ninguna identidad lo veia: `efectivo_esf_efe` compara solo el saldo final.
+**Problema.** Un EFE sin saldo inicial (un fondo de 2025) suma los flujos y llega al saldo final del ESF: el estado cuadra por dentro, pero el aumento neto no es la variacion del efectivo: le sobra el saldo inicial omitido, un 39% del aumento neto. Ninguna identidad lo veia: `efectivo_esf_efe` compara solo el saldo final.
 
 **Decision.** Nueva identidad en el 03c, columna actual: aumento neto = efectivo del ESF de t - efectivo de inicio (saldo final del ESF de t-1) - diferencia de cambio. La variante laxa prueba los signos del aumento neto y de la diferencia de cambio. El aumento neto se toma como subtotal del 03b. La diferencia de cambio entra como termino (0 si la linea no existe y el XML no la trae) pero no se exporta a `lineas_03c.csv`: el 03e la comparaba entre anios y creaba 18 errores falsos. No se evalua sin columna anterior en el EFE (fondo nuevo: saldo final anterior 0 en PDF y XML). En el 04c, una diferencia en el efectivo de inicio va a la celda del ESF anterior, para no duplicar el caso de `efectivo_esf_efe` de la columna anterior.
 
@@ -1431,7 +1431,7 @@ Solo si el quiebre esta en el PDF (o es la identidad del 07): si el PDF es conti
 
 ### D-CU45. Materialidad contra la propia partida (2026-12-22)
 
-**Problema.** El umbral de D-CU42 (100 M$ o 1 en otra moneda) mide la diferencia contra el activo neto. Un EFE que no cuadra por un 39% de su aumento neto en un fondo de cientos de millones queda "inmaterial", aunque la diferencia es el 39% del aumento neto. NIA 450 pide considerar el monto y la naturaleza.
+**Problema.** El umbral de D-CU42 (100 M$ o 1 en otra moneda) mide la diferencia contra el activo neto. Un EFE que no cuadra por una diferencia chica frente al activo neto de un fondo de cientos de millones queda "inmaterial", aunque esa diferencia es el 39% de su aumento neto. NIA 450 pide considerar el monto y la naturaleza.
 
 **Decision.** El 04f agrega `rel_partida` = |dif| / max(|valor de la linea en el XML|, |dif|), con el valor de la linea en la serie total. Con la linea del XML en 0 (cuenta cruzada: la cifra esta en otra linea) la partida pesa 100%. Sin linea propia (identidades entre estados, ECP por serie) queda sin calcular. Corte provisional `material_partida`: 10%. No reemplaza el umbral: se informa al lado.
 
@@ -1461,3 +1461,26 @@ Consistente con H6 (la validacion de la CMF revisa la columna actual). Queda com
 **Decision.** La precision se estima por estrato (mecanismo x riesgo de lectura: OCR o ECP): los errores con veredicto exacto vigente (censo: muestras y revisiones anteriores cuyo caso sigue con la misma celda y diferencia) cuentan con su veredicto; los demas, con la precision de la muestra al azar del estrato. Las muestras al azar se juntan por estrato (sacar en dos pasos sin reponer equivale a una sola muestra). IC: Agresti-Coull con correccion por poblacion finita sobre la parte estimada; se informa aparte la cifra solo a ciegas (Wilson). Tres tandas al azar sobre el motor de hoy (tres tandas), mas los 57 de v2.7 que siguen existiendo. "Otro" cuenta como deteccion solo si la nota dice que el documento no se puede determinar. Se emparejan veredictos por clave (rut, anio, columna, estado, linea, |dif| +-1), no por caso_id, que el 04c renumera.
 
 **Efecto.** 152 al azar a ciegas: confirmado 142 (93,4%; IC 88-96%), deteccion 148 (97,4%; 93-99%), atribucion 120 de 126 (95,2%). Estimado sobre los 1.283 errores (446 con veredicto): 91,6% (86-97%) y 97,3% (93-99%). El estrato mas debil es el PDF y el XML difieren (38 de 44; estimado 87,2%, 78-97%), el 58% de los errores. Los 6 fallos de atribucion son todos del 03h (formato contra el modelo CMF; 4 de comision de administracion): el tipo marca al PDF cuando la cifra que no calza con el modelo esta en el XML. Falsos positivos conocidos: 11 (4 lectura, 7 otro). Supuesto: el censo previo no se revisa de nuevo; por eso se publica tambien la cifra solo a ciegas.
+
+### D-CU49. El XML no reemplaza lo impreso; el lector asigna los montos desfasados en vertical (2026-12-24 a 2026-12-28)
+
+**Problema.** El emparejador (`_corregir_corridos`) movia montos a la linea vecina cuando esa linea no era una cuenta, con el XML como confirmacion. Auditar el PDF con el XML de arbitro sesga el resultado: una cifra impresa junto a su glosa podia quedar reemplazada y un error del PDF, oculto.
+
+**Medicion (184).** `herramientas/medir_corridos.py` clasifica cada renglon corregido contra lo leido antes de corregir (que el 03b ahora guarda en `renglones_pdf.csv`): de 32.325 correcciones, 32.286 llenaban una glosa sin montos; 39 renglones en 20 fondo-anio tocaban algo impreso (17 guiones, 22 cifras propias).
+
+**Decision (185).** El XML solo llena una racha de glosas sin ninguna cifra ni guion impreso. Efecto: 39 -> 0 renglones; 9 errores nuevos. En revision, 6 eran lectura (montos impresos unos puntos sobre o bajo su glosa: seis fondo-anio) y 3 diferencias reales de clasificacion sin documento determinado (un fondo, dos anios).
+
+**Decision (186).** En `comun/lector_espacial.py`, antes de la asignacion por cercania, `_asignar_en_orden` arma bloques de glosa (con sus continuaciones) y grupos de montos de las dos columnas (a 5 pt o menos); un tramo son grupos a 30 pt o menos entre si. Si el tramo tiene tantos grupos como bloques, se emparejan en orden cuando el desfase es del mismo signo, de a lo mas `TOL_FILA`, parejo (diferencia de 6 pt o menos) y mueve al menos dos renglones. Si no cuadra entero, se prueba por subtramos entre grupos alineados. En paginas OCR, `=`, `>`, `~` y similares a la altura de una columna cuentan como guion. Tres versiones:
+- a: +160 errores falsos en paginas alineadas. Un titulo sin ":" igualaba los conteos y el tramo se corria un renglon. Se rechaza el emparejamiento que mueve un grupo alineado (1 pt o menos) con otra glosa; 1 pt y no 2 porque en OCR un guion queda a 2 pt de la glosa vecina (un caso).
+- b: 2 errores falsos en ERI escaneados (dos fondo-anio de 2017): la glosa de la comision de administracion no salio en el OCR y sus montos, en una fila de basura sin letras, se iban a la glosa siguiente.
+- c: un solo renglon desfasado no se mueve (podria ser el de una glosa que el OCR no leyo).
+
+**Efecto.** Contra la base del 185 (1.292 errores): salen 7, ninguno nuevo. Las 5 lecturas de desfase, una lectura previa que el 185 resolvia mal con fragmentos de glosa (un EFE escaneado de 2014), y un cruce que pasa a presentacion (D-CU50). Queda una lectura conocida (un fondo-anio de 2017). Errores 1.285, fondo-anio con error 960 (12,9%). El 03b tarda 512 s (477 con el 185). 13 tests en `tests/test_lectura_186.py`, 8 con paginas reales reconstruidas de sus coordenadas, sin titulos con nombres: las 3 alineadas no deben cambiar, las 5 con desfase se corrigen; el 185 pasaba 5 de 11, la primera version 8.
+
+### D-CU50. Cruces: el voto debil del PDF vecino vale solo para su par de cuentas (2026-12-27)
+
+**Problema.** Al pasar el 186, desaparecieron dos cruces confirmados como error del XML en la tanda 3, en la misma celda (ESF, columna anterior, un fondo de 2013). El 186 leyo bien un guion OCR (`>`) en el ESF del anio anterior, y eso activo el voto del PDF vecino con la cuenta vacia en uno de los cruces (un monto chico que el PDF de t reclasifico en el comparativo). Ese voto se agrupaba por celda y arrastro al otro cruce (la cartera), que no comparte cuentas con el y es persistente: cada documento igual a si mismo en los dos anios.
+
+**Decision.** En `03j_cruces.py`, `componente()` agrupa los cruces de una celda que comparten una cuenta (a o b). El voto debil (`pdf_vecino_cero`) se agrupa por componente; los demas votos siguen por celda. En un intercambio (a <-> b) las dos filas son un componente y el voto vale para ambas.
+
+**Efecto.** Persistente 150 -> 151, contradictorio 27 -> 26, XML 381 -> 382; error_cruce +1 (vuelve la cartera); el monto reclasificado queda como presentacion. 2 tests en `tests/test_cruces.py`.

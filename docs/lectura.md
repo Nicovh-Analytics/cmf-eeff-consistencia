@@ -17,7 +17,9 @@ cualquier reemplazo o complemento (por ejemplo, con aprendizaje automático). Lo
 | diagnóstico | `herramientas/diag_lectura.py`, `diag_plantilla.py`, `diag_sin_estados.py` | cada cifra distinta del XML → huella, evidencias y clase |
 
 El lector **no usa el XML para leer**: auditar un documento usando como árbitro al documento auditado sesga el
-resultado. El XML entra después, para comparar.
+resultado. El XML entra después, para comparar. La única excepción es el emparejador (`comun/emparejar.py`): usa el XML para
+confirmar que unos montos sin glosa van a la línea vecina, y desde v2.9 solo los pone en una glosa sin ninguna cifra impresa
+(hasta v2.8 podía reemplazar lo impreso: 39 renglones en 20 fondo-año, medido con `herramientas/medir_corridos.py`).
 
 ## 2. Parámetros
 
@@ -29,6 +31,10 @@ resultado. El XML entra después, para comparar.
 | `GAP_FRANJA` | 20 pt | separación mínima entre columnas | 70–90 pt |
 | `TOL_FRANJA` | 20 pt | borde derecho del monto → su columna | guion centrado ~13 pt |
 | `TOL_FILA` | 12 pt | distancia vertical monto → glosa | hasta 6 pt |
+| `DESFASE_CLUSTER` | 5 pt | montos de las dos columnas que forman un mismo renglón | |
+| `DESFASE_TRAMO` | 30 pt | renglones de montos seguidos que se emparejan en orden con sus glosas | |
+| `DESFASE_SPREAD` | 6 pt | diferencia máxima entre los desfases de un tramo (el desfase debe ser parejo) | 6 a 13 pt de desfase en las páginas reales |
+| `ALINEADO_EXACTO` | 1 pt | un grupo de montos a esta distancia de otra glosa no se mueve | guion OCR a 2 pt de la glosa vecina |
 | `TOL_CORRIDO` | 32 pt | monto alineado a la izquierda bajo un subrayado ancho | 28 pt |
 | `GAP_ANIOS` | 8 pt | años del encabezado en dos líneas vecinas (2011) | 114 y 118 pt |
 | tolerancia del año | `max(20, min(35, 0,45 × paso entre columnas))` | año centrado sobre una columna ancha; gana el más cercano | 24 pt del borde |
@@ -110,6 +116,7 @@ Lo que el lector no resuelve:
 - **Dos fondo-año con estados presentes y no leídos:** un ESF de una sola columna con tres montos, un escaneado
   de 93 páginas.
 - **Mixtos:** la lectura se marca por fondo-año, no por página.
+- **Un solo renglón desfasado:** un monto suelto lejos de su glosa no se mueve (podría ser el de una glosa que el OCR no leyó); queda como lectura.
 
 ## 5. Datos para entrenar o evaluar
 

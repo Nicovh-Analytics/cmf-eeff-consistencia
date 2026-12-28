@@ -1,6 +1,14 @@
 # Cambios por versión
 
-Historial de las versiones del proyecto para fondos mutuos. Las cifras vigentes están en el [README](../README.md#en-cifras-v28-fondos-mutuos); las de cada versión, en su tag (`v1-fm` a `v2.7-fm`).
+Historial de las versiones del proyecto para fondos mutuos. Las cifras vigentes están en el [README](../README.md#en-cifras-v29-fondos-mutuos); las de cada versión, en su tag (`v1-fm` a `v2.8-fm`).
+
+## Qué cambió en v2.9: el XML deja de leer por el PDF
+
+- **Medido:** el emparejador usaba el XML para confirmar montos corridos a la línea vecina y, al hacerlo, podía reemplazar una cifra o un guion impresos. De 32.325 correcciones, 39 renglones en 20 fondo-año tocaban algo impreso (17 guiones, 22 cifras propias). `herramientas/medir_corridos.py` lo cuenta desde `renglones_pdf.csv`, que ahora guarda lo leído antes de corregir.
+- **Eliminado:** el XML solo llena una glosa sin ninguna cifra impresa. Al sacarlo aparecieron 9 errores: 6 eran montos impresos unos puntos sobre o bajo su glosa (lectura nuestra) y 3 diferencias reales de clasificación sin documento determinado.
+- **Lector con desfase vertical.** Cuando los montos de un tramo están corridos en vertical respecto de sus glosas, de forma pareja y en al menos dos renglones, se emparejan en orden por geometría, sin el XML. Un monto suelto no se mueve, y un grupo de montos alineado con otra glosa tampoco. Los guiones que el OCR lee como `=`, `>` o `~` cuentan como guion. Probado con 8 páginas reales: las 3 alineadas no cambian y las 5 con desfase se corrigen.
+- **Cruces (03j):** el voto débil (el PDF del año vecino con la cuenta vacía) ya no arrastra a otro cruce de la misma celda que no comparte cuentas con él. Un error del XML que se repetía en los dos años había quedado como presentación.
+- **Resultado:** 1.285 errores en 960 de 7.418 fondo-año legibles (12,9%); con error o hallazgo, 26,2%. Contra v2.8 (1.283): entran las 3 diferencias de clasificación y queda 1 de las lecturas, sin corregir; salen 2 errores que ya estaban (una lectura y un cambio de cuenta del comparativo, que pasa a presentación). La precisión es la de la muestra de v2.8.
 
 ## Qué cambió en v2.8: precisión con 152 casos y tres chequeos nuevos
 
